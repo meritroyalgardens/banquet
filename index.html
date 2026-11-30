@@ -235,7 +235,7 @@ const mins = t => { const [h,m] = t.split(':'); return (+h)*60 + (+m); };
 
 const S = {
   session:null, profile:null, view:'takvim', cur:new Date(), sel:ymd(new Date()),
-  hall:null, showPast:false, events:[], logs:[], members:[], authMode:'login', channel:null
+  hall:null, showPast:false, events:[], logs:[], channel:null
 };
 
 function toast(msg, ms=4500){
@@ -272,7 +272,6 @@ async function afterLogin(session){
 
 async function startApp(){
   await Promise.all([loadEvents(), loadLogs()]);
-  if (S.profile.is_admin) await loadMembers();
   renderApp();
   subscribeRealtime();
   if (pushState() === 'granted') syncPush();
@@ -290,11 +289,6 @@ async function loadLogs(){
   const { data } = await sb.from('event_log').select('*').order('created_at',{ascending:false}).limit(200);
   S.logs = data || [];
 }
-async function loadMembers(){
-  const { data } = await sb.from('profiles').select('*').order('created_at',{ascending:false});
-  S.members = data || [];
-}
-
 function subscribeRealtime(){
   if (S.channel) sb.removeChannel(S.channel);
   S.channel = sb.channel('banquet')
@@ -312,22 +306,17 @@ function subscribeRealtime(){
    GİRİŞ / KAYIT / ONAY BEKLEME
    ==================================================================== */
 function renderAuth(msg=''){
-  const reg = S.authMode === 'register';
   $('#root').innerHTML = `
   <div class="auth"><div class="auth-box">
     <img class="auth-logo" src="logo.png" alt="Merit Lefkoşa Hotel &amp; Casino">
     <h1 style="text-align:center;font-size:22px">Banquet takvimi</h1>
     <p class="sub" style="text-align:center">Organizasyon ve rezervasyon takibi</p>
-    <div class="seg">
-      <button data-act="auth-mode" data-m="login" aria-pressed="${!reg}">Giriş yap</button>
-      <button data-act="auth-mode" data-m="register" aria-pressed="${reg}">Üye ol</button>
-    </div>
     <form id="authForm">
-      ${reg ? `<label>Ad soyad<input name="name" required autocomplete="name" placeholder="Ad Soyad"></label>` : ''}
       <label>E-posta<input name="email" type="email" required autocomplete="email" inputmode="email"></label>
-      <label>Şifre<input name="pass" type="password" required minlength="6" autocomplete="${reg?'new-password':'current-password'}"></label>
-      <button class="btn primary" type="submit">${reg ? 'Üyelik talebi gönder' : 'Giriş yap'}</button>
+      <label>Şifre<input name="pass" type="password" required autocomplete="current-password"></label>
+      <button class="btn primary" type="submit">Giriş yap</button>
       <div class="err" id="authErr">${esc(msg)}</div>
+      <p class="sub" style="text-align:center;font-size:13px;margin:0">Hesabınız yoksa yöneticiye başvurun.</p>
     </form>
   </div></div>`;
   $('#authForm').onsubmit = onAuthSubmit;
@@ -339,19 +328,9 @@ async function onAuthSubmit(e){
   const email = f.get('email').trim(), pass = f.get('pass');
   btn.disabled = true; $('#authErr').textContent = '';
   try{
-    if (S.authMode === 'register'){
-      const name = f.get('name').trim();
-      if (name.split(/\s+/).length < 2) throw new Error('Lütfen ad ve soyadınızı birlikte yazın.');
-      const { data, error } = await sb.auth.signUp({ email, password: pass, options:{ data:{ full_name: name } } });
-      if (error) throw error;
-      if (data.session) return afterLogin(data.session);
-      S.authMode = 'login';
-      return renderAuth('Üyelik oluşturuldu. E-posta doğrulamasından sonra giriş yapın.');
-    } else {
-      const { data, error } = await sb.auth.signInWithPassword({ email, password: pass });
-      if (error) throw new Error(error.message === 'Invalid login credentials' ? 'E-posta veya şifre hatalı.' : error.message);
-      return afterLogin(data.session);
-    }
+    const { data, error } = await sb.auth.signInWithPassword({ email, password: pass });
+    if (error) throw new Error(error.message === 'Invalid login credentials' ? 'E-posta veya şifre hatalı.' : error.message);
+    return afterLogin(data.session);
   }catch(err){
     $('#authErr').textContent = err.message; btn.disabled = false;
   }
@@ -361,9 +340,9 @@ function renderPending(){
   $('#root').innerHTML = `
   <div class="auth"><div class="auth-box pending">
     <img class="auth-logo" src="logo.png" alt="Merit Lefkoşa">
-    <h1 style="text-align:center">Onay bekleniyor</h1>
+    <h1 style="text-align:center">Hesap aktif değil</h1>
     <p class="sub" style="text-align:center">Merhaba ${esc(S.profile.full_name)}</p>
-    <p>Üyeliğiniz yönetici onayına gönderildi. Onaylandığında bu ekran kendiliğinden açılır.</p>
+    <p>Hesabınız henüz aktif edilmemiş. Lütfen yöneticiyle görüşün, aktif edildiğinde bu ekran kendiliğinden açılır.</p>
     <div class="actions" style="justify-content:center">
       <button class="btn primary" data-act="recheck">Durumu kontrol et</button>
       <button class="btn" data-act="logout">Çıkış yap</button>
@@ -390,10 +369,6 @@ function renderApp(){
     ['takvim','Takvim'], ['liste','Liste'],
     ['iptal','İptal / Silinenler', removed], ['gecmis','Değişiklik geçmişi']
   ];
-  if (S.profile.is_admin){
-    const pend = S.members.filter(m => !m.approved).length;
-    tabs.push(['uyeler','Üyeler', pend]);
-  }
   $('#root').innerHTML = `
   <header class="top">
     <span class="logo-tile"><img src="emblem.png" alt=""></span>
@@ -406,7 +381,7 @@ function renderApp(){
   </nav>
   <main class="wrap">
     ${pushBanner()}
-    ${S.view==='takvim' ? viewCalendar() : S.view==='liste' ? viewList() : S.view==='iptal' ? viewRemoved() : S.view==='gecmis' ? viewHistory() : viewMembers()}
+    ${S.view==='takvim' ? viewCalendar() : S.view==='liste' ? viewList() : S.view==='iptal' ? viewRemoved() : viewHistory()}
   </main>
   <button class="fab" data-act="new">+ Yeni organizasyon</button>`;
 }
@@ -510,17 +485,6 @@ function logHtml(l, showName=true){
 }
 function viewHistory(){
   return S.logs.length ? `<div class="list">${S.logs.map(l => logHtml(l)).join('')}</div>` : `<div class="empty">Henüz hareket yok.</div>`;
-}
-
-/* ---------- üyeler (yönetici) ---------- */
-function viewMembers(){
-  const pend = S.members.filter(m => !m.approved), ok = S.members.filter(m => m.approved);
-  const row = m => `<div class="person"><div><b>${esc(m.full_name)}</b>${m.is_admin ? ' (yönetici)' : ''}<small>${esc(m.email)}</small></div>
-    ${m.approved ? (m.id !== S.profile.id ? `<button class="btn sm danger" data-act="revoke" data-id="${m.id}">Erişimi kapat</button>` : '')
-                 : `<button class="btn sm primary" data-act="approve" data-id="${m.id}">Onayla</button>`}</div>`;
-  return `<div class="group-title">Onay bekleyenler</div>
-    <div class="list">${pend.length ? pend.map(row).join('') : '<div class="empty">Onay bekleyen üye yok.</div>'}</div>
-    <div class="group-title">Onaylı üyeler</div><div class="list">${ok.map(row).join('')}</div>`;
 }
 
 /* ====================================================================
@@ -660,7 +624,7 @@ function b64ToU8(b64){
 }
 async function syncPush(){
   try{
-    const reg = await navigator.serviceWorker.ready;
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_,rej) => setTimeout(() => rej(new Error('Service worker hazır değil. Sayfayı yenileyip tekrar deneyin.')), 8000))]);
     let sub = await reg.pushManager.getSubscription();
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:b64ToU8(CFG.VAPID_PUBLIC_KEY) });
     const j = sub.toJSON();
@@ -678,7 +642,8 @@ async function enablePush(){
 }
 async function removePushRow(){
   try{
-    const reg = await navigator.serviceWorker.ready;
+    if (!('serviceWorker' in navigator)) return;
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_,rej) => setTimeout(rej, 2500))]);
     const sub = await reg.pushManager.getSubscription();
     if (sub) await sb.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
   }catch(_){}
@@ -692,10 +657,9 @@ document.addEventListener('click', async ev => {
   const a = t.dataset.act, id = t.dataset.id;
   if (a === 'overlay'){ if (ev.target === t) closeModal(); return; }
   switch(a){
-    case 'auth-mode': S.authMode = t.dataset.m; renderAuth(); break;
     case 'recheck': recheck(); break;
     case 'logout': clearInterval(S.poll); await removePushRow(); await sb.auth.signOut(); break;
-    case 'tab': S.view = t.dataset.v; if (S.view==='uyeler') await loadMembers(); renderApp(); break;
+    case 'tab': S.view = t.dataset.v; renderApp(); break;
     case 'hall': S.hall = t.dataset.h || null; renderApp(); break;
     case 'prev': S.cur = new Date(S.cur.getFullYear(), S.cur.getMonth()-1, 1); renderApp(); break;
     case 'next': S.cur = new Date(S.cur.getFullYear(), S.cur.getMonth()+1, 1); renderApp(); break;
@@ -711,8 +675,6 @@ document.addEventListener('click', async ev => {
     case 'del': setState(id,'deleted','Bu organizasyon silinsin mi? Kayıt "İptal / Silinenler" sekmesinde saklanır ve herkese bildirim gider.','Organizasyon silindi.'); break;
     case 'restore': setState(id,'active','Organizasyon geri alınsın mı?','Organizasyon geri alındı.'); break;
     case 'push': enablePush(); break;
-    case 'approve': { const { error } = await sb.from('profiles').update({ approved:true }).eq('id', id); if (error) toast(error.message); else { toast('Üye onaylandı.'); await loadMembers(); renderApp(); } break; }
-    case 'revoke': if (confirm('Bu üyenin erişimi kapatılsın mı?')){ const { error } = await sb.from('profiles').update({ approved:false }).eq('id', id); if (error) toast(error.message); else { await loadMembers(); renderApp(); } } break;
   }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.querySelector('.overlay')) closeModal(); });
