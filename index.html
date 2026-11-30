@@ -330,53 +330,54 @@ function cleanNotificationText(v){
     .trim();
 }
 
+function notificationDate(value){
+  if (!value) return '—';
+  const raw = String(value).trim();
+  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) return `${match[3]}.${match[2]}.${match[1]}`;
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? cleanNotificationText(raw) : parsed.toLocaleDateString('tr-TR',{day:'2-digit',month:'2-digit',year:'numeric'});
+}
+
 function notificationMessage(l){
   const s = l.snapshot || {};
-  const label = cleanNotificationText(ACT[l.action]?.label || l.action);
-  const lines = [label];
-  if (l.action === 'yeni') {
-    lines.push(
-      'İşlem: Yeni rezervasyon oluşturuldu',
-      `Organizasyon Adı: ${cleanNotificationText(l.event_name || '—')}`,
-      `Tarih: ${cleanNotificationText(s.date || '—')}`,
-      `Saat / Salon: ${cleanNotificationText(s.start || '—')}–${cleanNotificationText(s.end || '—')} / ${cleanNotificationText(s.hall || '—')}`,
-      `Kişi Sayısı - Durum: ${cleanNotificationText(s.pax ?? '—')} - ${cleanNotificationText(s.status || '—')}`,
-      `Giren: ${cleanNotificationText(l.actor_name || '—')}`
-    );
-  } else if (l.action === 'revize') {
+  const labels = {
+    yeni:'Yeni Organizasyon',
+    revize:'Organizasyon Revize Edildi',
+    iptal:'Organizasyon İptal Edildi',
+    silindi:'Organizasyon Silindi',
+    geri_alindi:'Organizasyon Geri Alındı'
+  };
+  const label = labels[l.action] || cleanNotificationText(ACT[l.action]?.label || l.action || 'Organizasyon Güncellendi');
+  const date = notificationDate(s.date || s.event_date || l.event_date);
+  const start = cleanNotificationText(s.start || s.start_time || '—');
+  const end = cleanNotificationText(s.end || s.end_time || '');
+  const hall = cleanNotificationText(s.hall || '—');
+  const timeHall = `${start}${end ? `–${end}` : ''} / ${hall}`;
+  const pax = cleanNotificationText(s.pax ?? l.pax ?? '—');
+  const lines = [
+    label,
+    `Organizasyon Adı: ${cleanNotificationText(l.event_name || s.name || '—')}`,
+    `Tarih: ${date}`,
+    `Saat / Salon: ${timeHall}`,
+    `Pax: ${pax}`
+  ];
+  if (l.action === 'revize') {
     const changes = Array.isArray(l.changes) ? l.changes : [];
-    lines.push(
-      'İşlem: Organizasyon revize edildi',
-      `Organizasyon Adı: ${cleanNotificationText(l.event_name || '—')}`,
-      `Tarih: ${cleanNotificationText(s.date || '—')}`,
-      `Saat / Salon: ${cleanNotificationText(s.start || '—')}–${cleanNotificationText(s.end || '—')} / ${cleanNotificationText(s.hall || '—')}`,
-      `Değişiklik: ${changes.length ? changes.map(c => `${cleanNotificationText(c.l)}: ${cleanNotificationText(c.o || '—')} → ${cleanNotificationText(c.n || '—')}`).join('\n') : '—'}`,
-      `Düzenleyen: ${cleanNotificationText(l.actor_name || '—')}`
-    );
-  } else if (l.action === 'silindi') {
-    lines.push(
-      'İşlem: Organizasyon silindi',
-      `Organizasyon Adı: ${cleanNotificationText(l.event_name || '—')}`,
-      `Tarih: ${cleanNotificationText(s.date || '—')}`,
-      `Saat / Salon: ${cleanNotificationText(s.start || '—')}–${cleanNotificationText(s.end || '—')} / ${cleanNotificationText(s.hall || '—')}`,
-      `Silen: ${cleanNotificationText(l.actor_name || '—')}`
-    );
+    if (changes.length) {
+      lines.push(`Değişiklik: ${changes.map(c => `${cleanNotificationText(c.l || c.label || 'Alan')}: ${cleanNotificationText(c.o ?? c.old ?? '—')} → ${cleanNotificationText(c.n ?? c.new ?? '—')}`).join('\n')}`);
+    }
+    lines.push(`Düzenleyen: ${cleanNotificationText(l.actor_name || '—')}`);
   } else if (l.action === 'iptal') {
-    lines.push(
-      'İşlem: Organizasyon iptal edildi',
-      `Organizasyon Adı: ${cleanNotificationText(l.event_name || '—')}`,
-      `Tarih: ${cleanNotificationText(s.date || '—')}`,
-      `Saat / Salon: ${cleanNotificationText(s.start || '—')}–${cleanNotificationText(s.end || '—')} / ${cleanNotificationText(s.hall || '—')}`,
-      `İptal Eden: ${cleanNotificationText(l.actor_name || '—')}`
-    );
+    lines.push(`İptal Eden: ${cleanNotificationText(l.actor_name || '—')}`);
+  } else if (l.action === 'silindi') {
+    lines.push(`Silen: ${cleanNotificationText(l.actor_name || '—')}`);
+  } else if (l.action === 'geri_alindi') {
+    lines.push(`Geri Alan: ${cleanNotificationText(l.actor_name || '—')}`);
   } else {
-    lines.push(
-      `Organizasyon Adı: ${cleanNotificationText(l.event_name || '—')}`,
-      `İşlem: ${label}`,
-      `Düzenleyen: ${cleanNotificationText(l.actor_name || '—')}`
-    );
+    lines.push(`Giren: ${cleanNotificationText(l.actor_name || '—')}`);
   }
-  return lines.map(cleanNotificationText).filter(Boolean).join('\n');
+  return lines.join('\n');
 }
 
 function subscribeRealtime(){
