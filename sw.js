@@ -1,4 +1,4 @@
-const CACHE_NAME = 'banquet-v5';
+const CACHE_NAME = 'banquet-v6';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -82,6 +82,8 @@ self.addEventListener('push', event => {
     d.event_name ||
     d.data?.event_name ||
     d.data?.eventName ||
+    snapshot.name ||
+    snapshot.event_name ||
     ''
   );
 
@@ -91,14 +93,6 @@ self.addEventListener('push', event => {
     d.data?.actorName ||
     ''
   );
-
-  const changes = Array.isArray(d.changes)
-    ? d.changes
-    : (
-      Array.isArray(d.data?.changes)
-        ? d.data.changes
-        : []
-    );
 
   let title = clean(
     d.title ||
@@ -112,9 +106,6 @@ self.addEventListener('push', event => {
     ''
   );
 
-  // Eski sunucu payload'larında başlık
-  // "Yeni Organizasyon: ..." veya
-  // "Yeni Rezervasyon: ..." gelebilir.
   if (
     /^Yeni Organizasyon\s*:/i.test(title) ||
     /^Yeni Rezervasyon\s*:/i.test(title)
@@ -137,240 +128,105 @@ self.addEventListener('push', event => {
     }
   }
 
-  // Sunucu action alanlarını gönderiyorsa,
-  // eksik/generic body'yi burada tamamla.
   const normalizedAction =
     action
       .toLowerCase()
       .replace(/ı/g, 'i');
 
-  const hasUsefulBody =
-    /Organizasyon Adı\s*:/i.test(body) ||
-    /Değişiklik\s*:/i.test(body) ||
-    /İşlem\s*:/i.test(body);
+  if (
+    normalizedAction === 'yeni' ||
+    normalizedAction === 'yeni_rezervasyon' ||
+    /^Yeni Organizasyon/i.test(title) ||
+    /^Yeni Rezervasyon/i.test(title)
+  ) {
+    title = 'Yeni Organizasyon';
+  } else if (
+    normalizedAction === 'revize' ||
+    normalizedAction === 'revized' ||
+    /^Revize/i.test(title)
+  ) {
+    title = 'Revize';
+  } else if (
+    normalizedAction === 'silindi' ||
+    normalizedAction === 'silme' ||
+    /^Silindi/i.test(title)
+  ) {
+    title = 'Silindi';
+  } else if (
+    normalizedAction === 'iptal' ||
+    normalizedAction === 'cancelled' ||
+    /^İptal/i.test(title)
+  ) {
+    title = 'İptal Edildi';
+  } else if (
+    normalizedAction === 'geri_alindi' ||
+    normalizedAction === 'geri_alındı' ||
+    /^Geri al[ıi]nd[ıi]/i.test(title)
+  ) {
+    title = 'Geri alındı';
+  }
 
-  if (!hasUsefulBody && normalizedAction) {
-
-    const lines = [];
-
-    if (
-      normalizedAction === 'yeni' ||
-      normalizedAction === 'yeni_rezervasyon'
-    ) {
-
-      title = 'Yeni Organizasyon';
-
-      lines.push(
-        'İşlem: Yeni rezervasyon oluşturuldu'
-      );
-
-      lines.push(
-        `Organizasyon Adı: ${eventName || '—'}`
-      );
-
-      lines.push(
-        `Tarih: ${clean(snapshot.date || '—')}`
-      );
-
-      lines.push(
-        `Saat / Salon: ${clean(snapshot.start || '—')}–${clean(snapshot.end || '—')} / ${clean(snapshot.hall || '—')}`
-      );
-
-      lines.push(
-        `Kişi Sayısı - Durum: ${clean(snapshot.pax ?? '—')} - ${clean(snapshot.status || '—')}`
-      );
-
-      lines.push(
-        `Giren: ${actor || '—'}`
-      );
-
-    } else if (
-      normalizedAction === 'revize' ||
-      normalizedAction === 'revized'
-    ) {
-
-      title = 'Revize';
-
-      lines.push(
-        'İşlem: Organizasyon revize edildi'
-      );
-
-      lines.push(
-        `Organizasyon Adı: ${eventName || '—'}`
-      );
-
-      lines.push(
-        `Tarih: ${clean(snapshot.date || '—')}`
-      );
-
-      lines.push(
-        `Saat / Salon: ${clean(snapshot.start || '—')}–${clean(snapshot.end || '—')} / ${clean(snapshot.hall || '—')}`
-      );
-
-      lines.push(
-        `Değişiklik: ${
-          changes.length
-            ? changes
-                .map(
-                  c =>
-                    `${clean(c.l)}: ${clean(c.o || '—')} → ${clean(c.n || '—')}`
-                )
-                .join('\n')
-            : '—'
-        }`
-      );
-
-      lines.push(
-        `Düzenleyen: ${actor || '—'}`
-      );
-
-    } else if (
-      normalizedAction === 'silindi' ||
-      normalizedAction === 'silme'
-    ) {
-
-      title = 'Silindi';
-
-      lines.push(
-        'İşlem: Organizasyon silindi'
-      );
-
-      lines.push(
-        `Organizasyon Adı: ${eventName || '—'}`
-      );
-
-      lines.push(
-        `Tarih: ${clean(snapshot.date || '—')}`
-      );
-
-      lines.push(
-        `Saat / Salon: ${clean(snapshot.start || '—')}–${clean(snapshot.end || '—')} / ${clean(snapshot.hall || '—')}`
-      );
-
-      lines.push(
-        `Silen: ${actor || '—'}`
-      );
-
-    } else if (
-      normalizedAction === 'iptal' ||
-      normalizedAction === 'cancelled'
-    ) {
-
-      title = 'İptal Edildi';
-
-      lines.push(
-        'İşlem: Organizasyon iptal edildi'
-      );
-
-      lines.push(
-        `Organizasyon Adı: ${eventName || '—'}`
-      );
-
-      lines.push(
-        `Tarih: ${clean(snapshot.date || '—')}`
-      );
-
-      lines.push(
-        `Saat / Salon: ${clean(snapshot.start || '—')}–${clean(snapshot.end || '—')} / ${clean(snapshot.hall || '—')}`
-      );
-
-      lines.push(
-        `İptal Eden: ${actor || '—'}`
-      );
-    }
-
-    if (lines.length) {
-      body = lines.join('\n');
+  const parsed = new Map();
+  for (const rawLine of body.split(/\r?\n/)) {
+    const cLine = clean(rawLine);
+    if (!cLine || /^from Banquet$/i.test(cLine)) continue;
+    const idx = cLine.indexOf(':');
+    if (idx > 0) {
+      const k = clean(cLine.slice(0, idx));
+      const v = clean(cLine.slice(idx + 1));
+      if (k && v && v !== '—' && !parsed.has(k)) {
+        parsed.set(k, v);
+      }
     }
   }
 
-  // Sunucu body'si varsa bile
-  // başlık/alan sırasını normalize et.
-  const lines = body
-    .split(/\r?\n/)
-    .map(clean)
-    .filter(Boolean);
+  const hasSlot =
+    snapshot.start !== undefined ||
+    snapshot.end !== undefined ||
+    snapshot.hall !== undefined;
+  const builtSlot = hasSlot
+    ? `${clean(snapshot.start || '—')}–${clean(snapshot.end || '—')} / ${clean(snapshot.hall || '—')}`
+    : '';
 
-  const take = label =>
-    lines.find(
-      x =>
-        new RegExp(
-          `^${label}\\s*:`,
-          'i'
-        ).test(x)
-    );
+  const hasPaxStatus =
+    snapshot.pax !== undefined ||
+    snapshot.status !== undefined;
+  const builtPaxStatus = hasPaxStatus
+    ? `${clean(snapshot.pax ?? '—')} - ${clean(snapshot.status || '—')}`
+    : '';
 
-  const used = new Set();
-  const ordered = [];
-
-  const add = label => {
-    const v = take(label);
-
-    if (
-      v &&
-      !used.has(v)
-    ) {
-      used.add(v);
-      ordered.push(v);
-    }
+  const getVal = (label, fallback = '') => {
+    const p = parsed.get(label);
+    return p || clean(fallback);
   };
 
-  if (/^Yeni Organizasyon$/i.test(title)) {
+  const orgName = getVal('Organizasyon Adı', eventName);
+  const slotStr = getVal('Saat / Salon', builtSlot);
+  const paxStatusStr = getVal('Kişi Sayısı - Durum', builtPaxStatus);
 
-    [
-      'İşlem',
-      'Organizasyon Adı',
-      'Tarih',
-      'Saat / Salon',
-      'Kişi Sayısı - Durum',
-      'Giren'
-    ].forEach(add);
+  const lines = ['from Banquet'];
 
-  } else if (/^Revize$/i.test(title)) {
+  if (orgName) lines.push(`Organizasyon Adı: ${orgName}`);
+  if (slotStr) lines.push(`Saat / Salon: ${slotStr}`);
+  if (paxStatusStr) lines.push(`Kişi Sayısı - Durum: ${paxStatusStr}`);
 
-    [
-      'İşlem',
-      'Organizasyon Adı',
-      'Tarih',
-      'Saat / Salon',
-      'Değişiklik',
-      'Düzenleyen'
-    ].forEach(add);
-
-  } else if (/^İptal Edildi$/i.test(title)) {
-
-    [
-      'İşlem',
-      'Organizasyon Adı',
-      'Tarih',
-      'Saat / Salon',
-      'İptal Eden'
-    ].forEach(add);
-
-  } else if (/^Silindi$/i.test(title)) {
-
-    [
-      'İşlem',
-      'Organizasyon Adı',
-      'Tarih',
-      'Saat / Salon',
-      'Silen'
-    ].forEach(add);
-
-  } else if (/^Geri alındı$/i.test(title)) {
-
-    [
-      'İşlem',
-      'Organizasyon Adı',
-      'Tarih',
-      'Saat / Salon',
-      'Düzenleyen'
-    ].forEach(add);
+  if (title === 'Yeni Organizasyon') {
+    const giren = getVal('Giren', actor);
+    if (giren) lines.push(`Giren: ${giren}`);
+  } else if (title === 'Revize' || title === 'Geri alındı') {
+    const duzenleyen = getVal('Düzenleyen', actor || getVal('Giren', ''));
+    if (duzenleyen) lines.push(`Düzenleyen: ${duzenleyen}`);
+  } else if (title === 'İptal Edildi') {
+    const iptalEden = getVal('İptal Eden', actor || getVal('Giren', ''));
+    if (iptalEden) lines.push(`İptal Eden: ${iptalEden}`);
+  } else if (title === 'Silindi') {
+    const silen = getVal('Silen', actor || getVal('Giren', ''));
+    if (silen) lines.push(`Silen: ${silen}`);
+  } else if (actor) {
+    lines.push(`Giren: ${actor}`);
   }
 
-  if (ordered.length) {
-    body = ordered.join('\n');
-  }
+  body = lines.join('\n');
 
   const notifyPromise =
     self.registration.showNotification(
@@ -462,3 +318,4 @@ self.addEventListener('notificationclick', event => {
       })
   );
 });
+```[cite: 4]
