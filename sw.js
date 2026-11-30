@@ -1,4 +1,4 @@
-const CACHE_NAME = 'banquet-v2';
+const CACHE_NAME = 'banquet-v3';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -7,7 +7,11 @@ self.addEventListener('install', () => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))))
+      .then(keys => Promise.all(
+        keys
+          .filter(k => k !== CACHE_NAME)
+          .map(k => caches.delete(k))
+      ))
       .then(() => self.clients.claim())
   );
 });
@@ -20,6 +24,7 @@ self.addEventListener('message', event => {
 
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
+
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
@@ -28,8 +33,12 @@ self.addEventListener('fetch', event => {
       .then(response => {
         if (response && response.status === 200) {
           const copy = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy)).catch(() => {});
+
+          caches.open(CACHE_NAME)
+            .then(cache => cache.put(event.request, copy))
+            .catch(() => {});
         }
+
         return response;
       })
       .catch(() => caches.match(event.request))
@@ -38,41 +47,82 @@ self.addEventListener('fetch', event => {
 
 self.addEventListener('push', event => {
   let d = {};
+
   try {
     d = event.data ? event.data.json() : {};
   } catch (_) {
-    d = { title: 'Banquet Takvimi', body: event.data ? event.data.text() : '' };
+    d = {
+      title: 'Banquet Takvimi',
+      body: event.data ? event.data.text() : ''
+    };
   }
 
-  const notifyPromise = self.registration.showNotification(d.title || 'Banquet Takvimi', {
-    body: d.body || '',
-    tag: d.tag || undefined,
-    icon: 'icon-192.png',
-    badge: 'icon-192.png',
-    data: { url: d.url || './' }
-  });
+  const notifyPromise =
+    self.registration.showNotification(
+      d.title || 'Banquet Takvimi',
+      {
+        body: d.body || '',
+        tag: d.tag || undefined,
+        icon: 'icon-192.png',
+        badge: 'icon-192.png',
+        data: {
+          url: d.url || './'
+        }
+      }
+    );
 
-  const syncClientsPromise = self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
-    for (const c of list) {
-      c.postMessage({ type: 'REVIZE_SYNC' });
-    }
-  });
+  const syncClientsPromise =
+    self.clients
+      .matchAll({
+        type: 'window',
+        includeUncontrolled: true
+      })
+      .then(list => {
+        for (const c of list) {
+          c.postMessage({
+            type: 'REVIZE_SYNC'
+          });
+        }
+      });
 
-  event.waitUntil(Promise.all([notifyPromise, syncClientsPromise]));
+  event.waitUntil(
+    Promise.all([
+      notifyPromise,
+      syncClientsPromise
+    ])
+  );
 });
 
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  const target = new URL((event.notification.data && event.notification.data.url) || './', self.registration.scope).href;
+
+  const target = new URL(
+    (event.notification.data &&
+      event.notification.data.url) || './',
+    self.registration.scope
+  ).href;
+
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
-      for (const c of list) {
-        if (c.url.startsWith(self.registration.scope) && 'focus' in c) {
-          c.postMessage({ type: 'REVIZE_SYNC' });
-          return c.focus();
+    self.clients
+      .matchAll({
+        type: 'window',
+        includeUncontrolled: true
+      })
+      .then(list => {
+        for (const c of list) {
+          if (
+            c.url.startsWith(self.registration.scope) &&
+            'focus' in c
+          ) {
+            c.postMessage({
+              type: 'REVIZE_SYNC'
+            });
+
+            return c.focus();
+          }
         }
-      }
-      return self.clients.openWindow(target);
-    })
+
+        return self.clients.openWindow(target);
+      })
   );
 });
