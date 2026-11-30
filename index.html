@@ -647,7 +647,8 @@ async function openDetail(id){
       ${active ? `<button class="btn primary" data-act="edit" data-id="${e.id}">Düzenle</button>
         <button class="btn danger" data-act="cancel" data-id="${e.id}">İptal et</button>
         <button class="btn danger" data-act="del" data-id="${e.id}">Sil</button>`
-      : `<button class="btn brass" data-act="restore" data-id="${e.id}">Geri al</button>`}
+      : `<button class="btn brass" data-act="restore" data-id="${e.id}">Geri al</button>
+        <button class="btn danger" data-act="permanent-delete" data-id="${e.id}">Kalıcı olarak sil</button>`}
     </div>
     <div class="sec-title">Bu organizasyonun geçmişi</div>
     <div id="hist" class="list"><div class="empty">Yükleniyor…</div></div>`);
@@ -739,6 +740,23 @@ async function setState(id, state, question, done){
   const { error } = await sb.from('events').update({ state }).eq('id', id);
   if (error) return toast('İşlem yapılamadı: ' + error.message);
   await loadEvents(); closeModal(); toast(done);
+}
+
+async function permanentlyDeleteEvent(id){
+  const event = S.events.find(e => String(e.id) === String(id));
+  if (!event) return toast('Organizasyon bulunamadı. Listeyi yenileyin.');
+  if (event.state === 'active') return toast('Aktif organizasyonlar bu bölümden kalıcı olarak silinemez.');
+  const name = event.name || 'Bu organizasyon';
+  const confirmed = confirm(`“${name}” organizasyonu kalıcı olarak silinecek. Bu işlem geri alınamaz. Devam etmek istiyor musunuz?`);
+  if (!confirmed) return;
+  const { error } = await sb.from('events').delete().eq('id', id);
+  if (error) return toast('Kalıcı silme yapılamadı: ' + error.message);
+  await loadEvents();
+  if (S.events.some(e => String(e.id) === String(id))) {
+    return toast('Kayıt silinemedi. Supabase DELETE yetkisini (RLS) kontrol etmek gerekiyor.');
+  }
+  closeModal();
+  toast('Organizasyon kalıcı olarak silindi.');
 }
 
 /* ====================================================================
@@ -860,6 +878,7 @@ document.addEventListener('click', async ev => {
     case 'cancel': setState(id,'cancelled','Bu organizasyon iptal edilsin mi? Herkese iptal bildirimi gider.','Organizasyon iptal edildi.'); break;
     case 'del': setState(id,'deleted','Bu organizasyon silinsin mi? Kayıt "İptal / Silinenler" sekmesinde saklanır ve herkese bildirim gider.','Organizasyon silindi.'); break;
     case 'restore': setState(id,'active','Organizasyon geri alınsın mı?','Organizasyon geri alındı.'); break;
+    case 'permanent-delete': await permanentlyDeleteEvent(id); break;
     case 'push': enablePush(); break;
   }
 });
