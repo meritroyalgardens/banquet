@@ -127,11 +127,10 @@ input,select,textarea{font:inherit;color:inherit}
 .chg .arrow{color:var(--mute);margin:0 4px}
 
 /* ---------- modal ---------- */
-.overlay{position:fixed;inset:0;background:#0e1d6299;z-index:50;display:flex;align-items:flex-end;justify-content:center}
-.modal{background:var(--card);width:min(560px,100%);max-width:560px;max-height:92vh;overflow:auto;overflow-x:hidden;border-radius:16px 16px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));animation:up .18s ease-out;position:relative}
+.overlay{position:fixed;inset:0;inset-block:0;background:#0e1d6299;z-index:50;display:flex;align-items:center;justify-content:center;padding:12px;padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(12px,env(safe-area-inset-bottom));overflow:hidden;overscroll-behavior:contain}
+.modal{background:var(--card);width:min(560px,100%);max-width:560px;max-height:calc(100vh - 24px);max-height:calc(100dvh - max(24px,env(safe-area-inset-top) + env(safe-area-inset-bottom) + 24px));overflow:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border-radius:16px;padding:18px 18px calc(18px + env(safe-area-inset-bottom));animation:up .18s ease-out;position:relative;min-height:0}
 @keyframes up{from{transform:translateY(24px);opacity:.5}to{transform:none;opacity:1}}
-@media(min-width:700px){.overlay{align-items:center;padding:16px}.modal{border-radius:16px}}
-@media(max-width:699px){.overlay{align-items:center;padding:12px}.modal{width:100%;max-height:calc(100vh - 24px);border-radius:16px;padding-left:16px;padding-right:16px}}
+@media(max-width:699px){.overlay{padding-left:10px;padding-right:10px}.modal{width:100%;border-radius:16px;padding:16px 14px calc(18px + env(safe-area-inset-bottom));max-height:calc(100vh - 24px);max-height:calc(100dvh - max(24px,env(safe-area-inset-top) + env(safe-area-inset-bottom) + 24px))}}
 @media(prefers-reduced-motion:reduce){.modal{animation:none}}
 .modal h2{font-family:var(--serif);font-weight:600;font-size:22px;margin:0 0 4px}
 .modal .x{float:right;background:none;border:0;font-size:24px;line-height:1;color:var(--mute)}
@@ -615,9 +614,11 @@ function viewHistory(){
    DETAY / FORM
    ==================================================================== */
 function openModal(html){
+  document.body.classList.add('modal-open');
+  document.body.style.overflow = 'hidden';
   $('#modal-root').innerHTML = `<div class="overlay" data-act="overlay"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;
 }
-function closeModal(){ $('#modal-root').innerHTML = ''; renderApp(); }
+function closeModal(){ $('#modal-root').innerHTML = ''; document.body.classList.remove('modal-open'); document.body.style.overflow = ''; renderApp(); }
 
 async function openDetail(id){
   const e = S.events.find(x => x.id === id); if (!e) return;
