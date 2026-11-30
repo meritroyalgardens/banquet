@@ -1,6 +1,9 @@
-const CACHE_NAME = 'banquet-v6';
+'use strict';
 
-self.addEventListener('install', () => {
+const CACHE_NAME = 'banquet-v6';
+const APP_CACHE_PREFIX = 'banquet-';
+
+self.addEventListener('install', event => {
   self.skipWaiting();
 });
 
@@ -9,8 +12,8 @@ self.addEventListener('activate', event => {
     caches.keys()
       .then(keys => Promise.all(
         keys
-          .filter(k => k !== CACHE_NAME)
-          .map(k => caches.delete(k))
+          .filter(key => key.startsWith(APP_CACHE_PREFIX) && key !== CACHE_NAME)
+          .map(key => caches.delete(key))
       ))
       .then(() => self.clients.claim())
   );
@@ -23,299 +26,411 @@ self.addEventListener('message', event => {
 });
 
 self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET') return;
+  const request = event.request;
+  if (request.method !== 'GET') return;
 
-  const url = new URL(event.request.url);
+  const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  event.respondWith(
-    fetch(event.request, { cache: 'no-store' })
-      .then(response => {
-        if (response && response.status === 200) {
-          const copy = response.clone();
-
-          caches.open(CACHE_NAME)
-            .then(cache => cache.put(event.request, copy))
-            .catch(() => {});
-        }
-
-        return response;
-      })
-      .catch(() => caches.match(event.request))
-  );
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    try {
+      const response = await fetch(request, { cache: 'no-store' });
+      if (response && response.status === 200 && response.type !== 'opaque') {
+        await cache.put(request, response.clone());
+      }
+      return response;
+    } catch (error) {
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      throw error;
+    }
+  })());
 });
 
-self.addEventListener('push', event => {
-  let d = {};
-
-  try {
-    d = event.data ? event.data.json() : {};
-  } catch (_) {
-    d = {
-      title: 'Banquet Takvimi',
-      body: event.data ? event.data.text() : ''
-    };
-  }
-
-  // Bildirim metnindeki emoji ve görünmez varyasyon işaretlerini temizle.
-  const clean = v => String(v ?? '')
-    .replace(
-      /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{2B00}-\u{2BFF}\uFE0F\u200D]/gu,
-      ''
-    )
-    .replace(/^[\s:–—-]+|[\s:–—-]+$/g, '')
-    .replace(/[ \t]+\n/g, '\n')
+function cleanText(value) {
+  return String(value ?? '')
+    .replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
     .trim();
+}
 
-  const action = clean(
-    d.action ||
-    d.data?.action ||
-    ''
-  );
-
-  const snapshot =
-    d.snapshot ||
-    d.data?.snapshot ||
-    {};
-
-  const eventName = clean(
-    d.event_name ||
-    d.data?.event_name ||
-    d.data?.eventName ||
-    snapshot.name ||
-    snapshot.event_name ||
-    ''
-  );
-
-  const actor = clean(
-    d.actor_name ||
-    d.data?.actor_name ||
-    d.data?.actorName ||
-    ''
-  );
-
-  let title = clean(
-    d.title ||
-    d.data?.title ||
-    'Banquet Takvimi'
-  );
-
-  let body = clean(
-    d.body ||
-    d.data?.body ||
-    ''
-  );
-
-  if (
-    /^Yeni Organizasyon\s*:/i.test(title) ||
-    /^Yeni Rezervasyon\s*:/i.test(title)
-  ) {
-    const name = clean(
-      title.replace(
-        /^(Yeni Organizasyon|Yeni Rezervasyon)\s*:\s*/i,
-        ''
-      )
-    );
-
-    title = 'Yeni Organizasyon';
-
-    if (
-      name &&
-      !/^Organizasyon Adı\s*:/im.test(body)
-    ) {
-      body =
-        `Organizasyon Adı: ${name}\n${body}`;
+function firstValue(...values) {
+  for (const value of values) {
+    if (value !== undefined && value !== null && String(value).trim() !== '') {
+      return value;
     }
   }
+  return '';
+}
 
-  const normalizedAction =
-    action
-      .toLowerCase()
-      .replace(/ı/g, 'i');
+function formatDate(value) {
+  if (!value) return '—';
 
-  if (
-    normalizedAction === 'yeni' ||
-    normalizedAction === 'yeni_rezervasyon' ||
-    /^Yeni Organizasyon/i.test(title) ||
-    /^Yeni Rezervasyon/i.test(title)
-  ) {
-    title = 'Yeni Organizasyon';
-  } else if (
-    normalizedAction === 'revize' ||
-    normalizedAction === 'revized' ||
-    /^Revize/i.test(title)
-  ) {
-    title = 'Revize';
-  } else if (
-    normalizedAction === 'silindi' ||
-    normalizedAction === 'silme' ||
-    /^Silindi/i.test(title)
-  ) {
-    title = 'Silindi';
-  } else if (
-    normalizedAction === 'iptal' ||
-    normalizedAction === 'cancelled' ||
-    /^İptal/i.test(title)
-  ) {
-    title = 'İptal Edildi';
-  } else if (
-    normalizedAction === 'geri_alindi' ||
-    normalizedAction === 'geri_alındı' ||
-    /^Geri al[ıi]nd[ıi]/i.test(title)
-  ) {
-    title = 'Geri alındı';
+  const raw = String(value).trim();
+  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+
+  if (match) {
+    return `${match[3]}.${match[2]}.${match[1]}`;
   }
 
-  const parsed = new Map();
-  for (const rawLine of body.split(/\r?\n/)) {
-    const cLine = clean(rawLine);
-    if (!cLine || /^from Banquet$/i.test(cLine)) continue;
-    const idx = cLine.indexOf(':');
-    if (idx > 0) {
-      const k = clean(cLine.slice(0, idx));
-      const v = clean(cLine.slice(idx + 1));
-      if (k && v && v !== '—' && !parsed.has(k)) {
-        parsed.set(k, v);
-      }
-    }
+  const parsed = new Date(raw);
+
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.toLocaleDateString('tr-TR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric'
+    });
   }
 
-  const hasSlot =
-    snapshot.start !== undefined ||
-    snapshot.end !== undefined ||
-    snapshot.hall !== undefined;
-  const builtSlot = hasSlot
-    ? `${clean(snapshot.start || '—')}–${clean(snapshot.end || '—')} / ${clean(snapshot.hall || '—')}`
-    : '';
+  return cleanText(raw) || '—';
+}
 
-  const hasPaxStatus =
-    snapshot.pax !== undefined ||
-    snapshot.status !== undefined;
-  const builtPaxStatus = hasPaxStatus
-    ? `${clean(snapshot.pax ?? '—')} - ${clean(snapshot.status || '—')}`
-    : '';
+function parseBody(body) {
+  const result = {};
 
-  const getVal = (label, fallback = '') => {
-    const p = parsed.get(label);
-    return p || clean(fallback);
+  String(body || '').split(/\r?\n/).forEach(line => {
+    const index = line.indexOf(':');
+    if (index < 0) return;
+
+    const key = cleanText(line.slice(0, index))
+      .toLocaleLowerCase('tr-TR');
+
+    const value = cleanText(line.slice(index + 1));
+
+    if (key) result[key] = value;
+  });
+
+  return result;
+}
+
+function getActionLabel(action, fallbackTitle) {
+  const labels = {
+    yeni: 'Yeni Organizasyon',
+    revize: 'Organizasyon Revize Edildi',
+    iptal: 'Organizasyon İptal Edildi',
+    silindi: 'Organizasyon Silindi',
+    geri_alindi: 'Organizasyon Geri Alındı',
+    geri_al: 'Organizasyon Geri Alındı',
+    restore: 'Organizasyon Geri Alındı',
+    deleted: 'Organizasyon Silindi',
+    cancelled: 'Organizasyon İptal Edildi',
+    updated: 'Organizasyon Revize Edildi',
+    created: 'Yeni Organizasyon'
   };
 
-  const orgName = getVal('Organizasyon Adı', eventName);
-  const slotStr = getVal('Saat / Salon', builtSlot);
-  const paxStatusStr = getVal('Kişi Sayısı - Durum', builtPaxStatus);
+  if (labels[action]) return labels[action];
 
-  const lines = ['from Banquet'];
+  const title = cleanText(fallbackTitle);
 
-  if (orgName) lines.push(`Organizasyon Adı: ${orgName}`);
-  if (slotStr) lines.push(`Saat / Salon: ${slotStr}`);
-  if (paxStatusStr) lines.push(`Kişi Sayısı - Durum: ${paxStatusStr}`);
+  if (/yeni organizasyon/i.test(title)) return labels.yeni;
+  if (/revize/i.test(title)) return labels.revize;
+  if (/iptal/i.test(title)) return labels.iptal;
+  if (/silindi|silinen/i.test(title)) return labels.silindi;
+  if (/geri al/i.test(title)) return labels.geri_alindi;
 
-  if (title === 'Yeni Organizasyon') {
-    const giren = getVal('Giren', actor);
-    if (giren) lines.push(`Giren: ${giren}`);
-  } else if (title === 'Revize' || title === 'Geri alındı') {
-    const duzenleyen = getVal('Düzenleyen', actor || getVal('Giren', ''));
-    if (duzenleyen) lines.push(`Düzenleyen: ${duzenleyen}`);
-  } else if (title === 'İptal Edildi') {
-    const iptalEden = getVal('İptal Eden', actor || getVal('Giren', ''));
-    if (iptalEden) lines.push(`İptal Eden: ${iptalEden}`);
-  } else if (title === 'Silindi') {
-    const silen = getVal('Silen', actor || getVal('Giren', ''));
-    if (silen) lines.push(`Silen: ${silen}`);
-  } else if (actor) {
+  return title || 'Organizasyon Bildirimi';
+}
+
+function formatChanges(changes) {
+  if (typeof changes === 'string') {
+    return cleanText(changes);
+  }
+
+  if (!Array.isArray(changes) || !changes.length) {
+    return '';
+  }
+
+  return changes.map(change => {
+    if (typeof change === 'string') {
+      return cleanText(change);
+    }
+
+    const label = cleanText(firstValue(
+      change.l,
+      change.label,
+      change.field,
+      'Alan'
+    ));
+
+    const oldValue = cleanText(firstValue(
+      change.o,
+      change.old,
+      change.old_value,
+      '—'
+    ));
+
+    const newValue = cleanText(firstValue(
+      change.n,
+      change.new,
+      change.new_value,
+      '—'
+    ));
+
+    return `${label}: ${oldValue} → ${newValue}`;
+  }).filter(Boolean).join('\n');
+}
+
+function buildNotification(payload) {
+  const nested = payload && payload.data && typeof payload.data === 'object'
+    ? payload.data
+    : {};
+
+  const p = { ...payload, ...nested };
+
+  const originalBody = firstValue(p.body, p.message, '');
+  const bodyFields = parseBody(originalBody);
+
+  const snapshot = p.snapshot && typeof p.snapshot === 'object'
+    ? p.snapshot
+    : {};
+
+  const action = cleanText(firstValue(
+    p.action,
+    p.event_action,
+    p.type,
+    ''
+  )).toLocaleLowerCase('tr-TR');
+
+  const title = getActionLabel(
+    action,
+    firstValue(p.title, p.notification_title, '')
+  );
+
+  const eventName = cleanText(firstValue(
+    p.event_name,
+    p.eventName,
+    p.name,
+    snapshot.name,
+    bodyFields['organizasyon adı'],
+    bodyFields['organizasyon adi'],
+    '—'
+  ));
+
+  const date = formatDate(firstValue(
+    snapshot.date,
+    snapshot.event_date,
+    p.event_date,
+    p.date,
+    bodyFields['tarih'],
+    '—'
+  ));
+
+  const snapshotStart = firstValue(
+    snapshot.start,
+    snapshot.start_time,
+    p.start,
+    p.start_time,
+    ''
+  );
+
+  const snapshotEnd = firstValue(
+    snapshot.end,
+    snapshot.end_time,
+    p.end,
+    p.end_time,
+    ''
+  );
+
+  const snapshotHall = firstValue(
+    snapshot.hall,
+    p.hall,
+    ''
+  );
+
+  let timeHall = '';
+
+  if (snapshotStart || snapshotEnd || snapshotHall) {
+    const start = cleanText(snapshotStart).slice(0, 5);
+    const end = cleanText(snapshotEnd).slice(0, 5);
+    const hall = cleanText(snapshotHall || '—');
+
+    timeHall = `${start || '—'}${end ? `–${end}` : ''} / ${hall}`;
+  } else {
+    timeHall = cleanText(firstValue(
+      bodyFields['saat / salon'],
+      '—'
+    ));
+  }
+
+  const paxDetail = firstValue(
+    bodyFields['kişi sayısı - durum'],
+    bodyFields['kisi sayisi - durum'],
+    ''
+  );
+
+  const paxFromDetail = paxDetail
+    ? String(paxDetail).split(/\s*[-–—]\s*/)[0]
+    : '';
+
+  const pax = cleanText(firstValue(
+    snapshot.pax,
+    p.pax,
+    bodyFields['pax'],
+    bodyFields['kişi sayısı'],
+    bodyFields['kisi sayisi'],
+    paxFromDetail,
+    '—'
+  ));
+
+  const actor = cleanText(firstValue(
+    p.actor_name,
+    p.actorName,
+    p.actor,
+    bodyFields['giren'],
+    bodyFields['düzenleyen'],
+    bodyFields['duzenleyen'],
+    bodyFields['iptal eden'],
+    bodyFields['silen'],
+    bodyFields['geri alan'],
+    '—'
+  ));
+
+  const lines = [
+    `Organizasyon Adı: ${eventName}`,
+    `Tarih: ${date}`,
+    `Saat / Salon: ${timeHall || '—'}`,
+    `Pax: ${pax}`
+  ];
+
+  if (action === 'revize' || /revize/i.test(title)) {
+    const changes = formatChanges(firstValue(
+      p.changes,
+      snapshot.changes,
+      bodyFields['değişiklik'],
+      bodyFields['degisiklik'],
+      []
+    ));
+
+    if (changes) {
+      lines.push(`Değişiklik: ${changes}`);
+    }
+
+    lines.push(`Düzenleyen: ${actor}`);
+
+  } else if (
+    action === 'iptal' ||
+    action === 'cancelled' ||
+    /iptal/i.test(title)
+  ) {
+    lines.push(`İptal Eden: ${actor}`);
+
+  } else if (
+    action === 'silindi' ||
+    action === 'deleted' ||
+    /silindi/i.test(title)
+  ) {
+    lines.push(`Silen: ${actor}`);
+
+  } else if (
+    action === 'geri_alindi' ||
+    action === 'geri_al' ||
+    action === 'restore' ||
+    /geri al/i.test(title)
+  ) {
+    lines.push(`Geri Alan: ${actor}`);
+
+  } else {
     lines.push(`Giren: ${actor}`);
   }
 
-  body = lines.join('\n');
+  const body = lines.map(cleanText).join('\n');
 
-  const notifyPromise =
-    self.registration.showNotification(
-      title || 'Banquet Takvimi',
-      {
-        body,
+  const targetUrl = firstValue(
+    p.url,
+    p.target_url,
+    './'
+  );
 
-        tag:
-          d.tag ||
-          d.data?.tag ||
-          undefined,
+  const tag = firstValue(
+    p.tag,
+    p.event_id ? `banquet-event-${p.event_id}` : 'banquet-event'
+  );
 
-        icon: 'icon-192.png',
-        badge: 'icon-192.png',
+  return {
+    title,
 
-        data: {
-          url:
-            d.url ||
-            d.data?.url ||
-            './'
-        }
+    options: {
+      body,
+      icon: './icon-192.png',
+      badge: './icon-192.png',
+      tag: String(tag),
+      renotify: false,
+
+      data: {
+        url: String(targetUrl),
+        action,
+        eventId: p.event_id || p.eventId || null
+      },
+
+      timestamp: Date.now()
+    }
+  };
+}
+
+self.addEventListener('push', event => {
+  event.waitUntil((async () => {
+    let payload = {};
+
+    if (event.data) {
+      try {
+        payload = event.data.json();
+      } catch (_) {
+        payload = {
+          body: event.data.text()
+        };
       }
+    }
+
+    const notification = buildNotification(payload || {});
+
+    await self.registration.showNotification(
+      notification.title,
+      notification.options
     );
 
-  const syncClientsPromise =
-    self.clients
-      .matchAll({
-        type: 'window',
-        includeUncontrolled: true
-      })
-      .then(list => {
+    const clientsList = await self.clients.matchAll({
+      type: 'window',
+      includeUncontrolled: true
+    });
 
-        for (const c of list) {
-          c.postMessage({
-            type: 'REVIZE_SYNC'
-          });
-        }
-
+    for (const client of clientsList) {
+      client.postMessage({
+        type: 'REVIZE_SYNC'
       });
-
-  event.waitUntil(
-    Promise.all([
-      notifyPromise,
-      syncClientsPromise
-    ])
-  );
+    }
+  })());
 });
 
 self.addEventListener('notificationclick', event => {
-
   event.notification.close();
 
-  const target =
-    new URL(
-      (
-        event.notification.data &&
-        event.notification.data.url
-      ) || './',
+  event.waitUntil((async () => {
+    const target = new URL(
+      event.notification.data && event.notification.data.url
+        ? event.notification.data.url
+        : './',
       self.registration.scope
     ).href;
 
-  event.waitUntil(
+    const clientsList = await self.clients.matchAll({
+      type: 'window',
+      includeUncontrolled: true
+    });
 
-    self.clients
-      .matchAll({
-        type: 'window',
-        includeUncontrolled: true
-      })
-      .then(list => {
+    for (const client of clientsList) {
+      if (new URL(client.url).origin === self.location.origin) {
+        await client.focus();
 
-        for (const c of list) {
+        client.postMessage({
+          type: 'REVIZE_SYNC'
+        });
 
-          if (
-            c.url.startsWith(
-              self.registration.scope
-            ) &&
-            'focus' in c
-          ) {
+        return;
+      }
+    }
 
-            c.postMessage({
-              type: 'REVIZE_SYNC'
-            });
-
-            return c.focus();
-          }
-        }
-
-        return self.clients.openWindow(target);
-      })
-  );
+    await self.clients.openWindow(target);
+  })());
 });
-```[cite: 4]
