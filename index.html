@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Merit Lefkoşa Banquet</title>
+<title>Organizasyon ve Rezervasyon Takibi</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0e1d62">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -36,7 +36,7 @@ input,select,textarea{font:inherit;color:inherit}
 .hidden{display:none!important}
 
 /* ---------- header ---------- */
-.top{background:var(--ink);color:#f4efe3;padding:12px 16px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:20}
+.top{background:var(--ink);color:#f4efe3;padding:22px 16px 12px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:20}
 .logo-tile{width:38px;height:38px;border-radius:9px;background:#f7f7f7;display:grid;place-items:center;flex:none;overflow:hidden}
 .logo-tile img{width:34px;height:34px;display:block}
 .brand{font-family:var(--serif);font-size:24px;font-weight:600;letter-spacing:.01em;flex:1;line-height:1.1}
@@ -144,6 +144,7 @@ input,select,textarea{font:inherit;color:inherit}
 
 /* ---------- form ---------- */
 .f{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.f input[type="time"]{min-width:0;max-width:100%;appearance:auto;-webkit-appearance:auto}
 .f label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--ink-2)}
 .f .full{grid-column:1/-1}
 .f input,.f select,.f textarea{border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:#fff;font-weight:400;color:var(--ink);width:100%;min-width:0}
@@ -304,7 +305,7 @@ function subscribeRealtime(){
       const l = p.new;
       const s = l.snapshot || {};
       let msg = `${ACT[l.action]?.label || l.action}\n`;
-      if (l.action === 'yeni') msg += `${l.event_name || '—'}\nTarih: ${s.date || '—'}\nSaat: ${s.start || '—'}–${s.end || '—'}\nSalon: ${s.hall || '—'}\nKişi Sayısı: ${s.pax ?? '—'}\nDurum: ${s.status || '—'}\nOrganizasyon Sahibi: ${l.actor_name || '—'}`;
+      if (l.action === 'yeni') msg += `Organizasyon Adı: ${l.event_name || '—'}\nTarih: ${s.date || '—'}\nSaat / Salon: ${s.start || '—'}–${s.end || '—'} / ${s.hall || '—'}\nKişi Sayısı - Durum: ${s.pax ?? '—'} - ${s.status || '—'}\nGiren: ${l.actor_name || '—'}`;
       else if (l.action === 'revize') msg += `Organizasyon Adı: ${l.event_name || '—'}\nTarih: ${s.date || '—'}\nSaat: ${s.start || '—'}–${s.end || '—'}\nSalon: ${s.hall || '—'}\nDeğişiklik: ${(l.changes || []).map(c => `${c.l}: ${c.o || '—'} → ${c.n || '—'}`).join('; ') || '—'}\nDüzenleyen: ${l.actor_name || '—'}`;
       else if (l.action === 'silindi') msg += `Tarih: ${s.date || '—'}\nSaat: ${s.start || '—'}–${s.end || '—'}\nSalon: ${s.hall || '—'}\nSilen: ${l.actor_name || '—'}`;
       else if (l.action === 'iptal') msg += `Tarih: ${s.date || '—'}\nSaat: ${s.start || '—'}–${s.end || '—'}\nSalon: ${s.hall || '—'}\nİptal Eden: ${l.actor_name || '—'}`;
@@ -591,6 +592,8 @@ function openForm(id){
     <h2>${e ? 'Organizasyonu düzenle' : 'Yeni organizasyon'}</h2>
     <div class="f" id="form">
       <label class="full">Organizasyon adı<input id="f_name" value="${esc(v.name)}" placeholder="Örn. Yılmaz düğün yemeği"></label>
+      <label>Organizasyon Sahibi<input id="f_owner" value="${esc(e ? (e.organizer_name || e.created_by_name || '') : '')}" placeholder="Ad Soyad"></label>
+      <label>Telefon Numarası<input id="f_phone" type="tel" value="${esc(e ? (e.organizer_phone || e.created_by_phone || e.phone || '') : '')}" placeholder="05XX XXX XX XX"></label>
       <label class="full">Tarih<input id="f_date" type="date" value="${v.event_date}"></label>
       <label>Başlangıç<input id="f_start" type="time" value="${t5(v.start_time)}"></label>
       <label>Bitiş<input id="f_end" type="time" value="${t5(v.end_time)}"></label>
@@ -601,7 +604,7 @@ function openForm(id){
       <label>Döviz Cinsi<select id="f_curr">${Object.keys(CURS).map(c => `<option value="${c}" ${c===(v.currency||'EUR')?'selected':''}>${esc(c)} (${esc(CURS[c])})</option>`).join('')}</select></label>
       <div class="total"><span>Toplam Tutar</span><span id="f_total_val">${esc(money((Number(v.pax||0)*Number(v.price_per_pax||0)), v.currency||'EUR'))}</span></div>
       <label class="full">Not<textarea id="f_notes" placeholder="Menü, oturma düzeni, özel istekler…">${esc(v.notes)}</textarea></label>
-      <div class="by">Organizasyon Sahibi: <b>${esc(e ? e.created_by_name : S.profile.full_name)}</b>${esc(e ? (e.created_by_phone || e.organizer_phone || e.phone || '') : (S.profile.phone || '')) ? `, ${esc(e ? (e.created_by_phone || e.organizer_phone || e.phone) : S.profile.phone)}` : ''}</div>
+      <div class="by">Giren: <b>${esc(S.profile.full_name)}</b></div>
     </div>
     <div class="err" id="f_err"></div>
     <div class="actions"><button class="btn primary" id="f_save" data-act="save" data-id="${e ? e.id : ''}">${e ? 'Değişiklikleri kaydet' : 'Kaydet'}</button><button class="btn" data-act="close">Vazgeç</button></div>`);
@@ -627,7 +630,9 @@ async function saveForm(id){
     hall: $('#f_hall').value, pax: parseInt($('#f_pax').value,10),
     price_per_pax: Number.isFinite(parsedPrice) && parsedPrice >= 0 ? parsedPrice : 0,
     currency: $('#f_curr').value || 'EUR',
-    status: $('#f_status').value, notes: $('#f_notes').value.trim()
+    status: $('#f_status').value, notes: $('#f_notes').value.trim(),
+    created_by_name: $('#f_owner').value.trim() || S.profile.full_name,
+    created_by_phone: $('#f_phone').value.trim()
   };
   const err = m => { $('#f_err').textContent = m; };
   if (!row.name) return err('Organizasyon adını yazın.');
