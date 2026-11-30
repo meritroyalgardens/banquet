@@ -251,7 +251,12 @@ function toast(msg, ms=4500){
    BAŞLANGIÇ
    ==================================================================== */
 async function boot(){
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+  if ('serviceWorker' in navigator) {
+    try{
+      const reg = await navigator.serviceWorker.register('./sw.js', { updateViaCache:'none' });
+      try{ await reg.update(); }catch(_){}
+    }catch(_){}
+  }
   sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') location.reload(); });
   const { data:{ session } } = await sb.auth.getSession();
   if (!session) return renderAuth();
@@ -673,14 +678,34 @@ function b64ToU8(b64){
 }
 async function syncPush(){
   try{
-    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_,rej) => setTimeout(() => rej(new Error('Service worker hazır değil. Sayfayı yenileyip tekrar deneyin.')), 8000))]);
+    const reg = await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise((_,rej) => setTimeout(() => rej(new Error('Service worker hazır değil. Sayfayı yenileyip tekrar deneyin.')), 8000))
+    ]);
+    try{ await reg.update(); }catch(_){}
     let sub = await reg.pushManager.getSubscription();
-    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:b64ToU8(CFG.VAPID_PUBLIC_KEY) });
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly:true,
+        applicationServerKey:b64ToU8(CFG.VAPID_PUBLIC_KEY)
+      });
+    }
     const j = sub.toJSON();
-    const { error } = await sb.rpc('register_push', { p_endpoint:j.endpoint, p_p256dh:j.keys.p256dh, p_auth:j.keys.auth });
+    if (!j.endpoint || !j.keys?.p256dh || !j.keys?.auth) {
+      throw new Error('Push aboneliği eksik.');
+    }
+    const { error } = await sb.rpc('register_push', {
+      p_endpoint:j.endpoint,
+      p_p256dh:j.keys.p256dh,
+      p_auth:j.keys.auth
+    });
     if (error) throw error;
     return true;
-  }catch(err){ console.error(err); toast('Bildirim kaydı yapılamadı: ' + (err.message || err)); return false; }
+  }catch(err){
+    console.error(err);
+    toast('Bildirim kaydı yapılamadı: ' + (err.message || err));
+    return false;
+  }
 }
 async function enablePush(){
   const perm = await Notification.requestPermission();
