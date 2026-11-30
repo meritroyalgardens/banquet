@@ -47,9 +47,9 @@ input,select,textarea{font:inherit;color:inherit}
 .icon-btn:hover{background:#ffffff14}
 
 /* ---------- tabs ---------- */
-.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:10px 16px 0;max-width:1100px;margin:0 auto}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:10px 16px 0;max-width:1100px;margin:0 auto}
 
-.tab{background:none;border:0;border-bottom:3px solid transparent;padding:10px 12px;font-weight:600;color:var(--mute);white-space:nowrap}
+.tab{background:none;border:0;border-bottom:3px solid transparent;padding:10px 8px;font-weight:600;color:var(--mute);white-space:normal;min-width:0;min-height:44px;line-height:1.2;overflow-wrap:anywhere}
 .tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--brass)}
 .tab .n{background:var(--ink);color:#fff;border-radius:99px;font-size:11px;padding:1px 7px;margin-left:5px}
 .wrap{max-width:1100px;margin:0 auto;padding:14px 16px 110px}
@@ -143,11 +143,12 @@ input,select,textarea{font:inherit;color:inherit}
 .sec-title{font-family:var(--serif);font-weight:600;font-size:17px;margin:18px 0 6px}
 
 /* ---------- form ---------- */
-.f{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px;align-items:start}
-.f input[type="time"]{min-width:0;max-width:100%;appearance:auto;-webkit-appearance:auto}
-.f label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--ink-2)}
+.f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;margin-top:14px;align-items:start;width:100%}
+.f label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:var(--ink-2);min-width:0;width:100%}
 .f .full{grid-column:1/-1}
-.f input,.f select,.f textarea{border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:#fff;font-weight:400;color:var(--ink);width:100%;min-width:0}
+.f input,.f select,.f textarea{display:block;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:#fff;font-weight:400;color:var(--ink);width:100%;min-width:0;max-width:100%}
+.f input[type="time"]{min-width:0;width:100%;max-width:100%;appearance:auto;-webkit-appearance:auto}
+.f input[type="date"]{min-width:0;width:100%;max-width:100%}
 .f textarea{min-height:84px;resize:vertical}
 .total{grid-column:1/-1;background:var(--brass-soft);border-radius:8px;padding:9px 12px;font-weight:600;display:flex;justify-content:space-between}
 .by{grid-column:1/-1;font-size:13px;color:var(--mute)}
@@ -181,9 +182,10 @@ input,select,textarea{font:inherit;color:inherit}
 
 /* ---------- mobile ---------- */
 @media(max-width:640px){
-  .tabs{grid-template-columns:repeat(4,minmax(0,1fr));padding-left:8px;padding-right:8px}
-  .tab{padding:8px 4px;font-size:12px}
-  .f{grid-template-columns:1fr}
+  .tabs{grid-template-columns:repeat(2,minmax(0,1fr));padding-left:8px;padding-right:8px;gap:6px}
+  .tab{padding:9px 5px;font-size:12px;min-height:46px}
+  .f{grid-template-columns:1fr;gap:11px}
+  .f .full{grid-column:auto}
   .day{min-height:58px;padding:3px;align-items:center}
   .bars{flex-direction:row;flex-wrap:wrap;justify-content:center;gap:3px}
   .bar{width:8px;height:8px;padding:0;border-radius:99px;border:0!important;background:var(--c)!important;font-size:0}
@@ -261,13 +263,33 @@ async function boot(){
       try{ await reg.update(); }catch(_){}
     }catch(_){}
   }
-  sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') location.reload(); });
-  const { data:{ session } } = await sb.auth.getSession();
-  if (!session) return renderAuth();
-  await afterLogin(session);
+  sb.auth.onAuthStateChange(ev => {
+    if (ev === 'SIGNED_OUT') {
+      S.session = null;
+      S.profile = null;
+      renderAuth();
+    }
+  });
+
+  try {
+    const { data, error } = await sb.auth.getSession();
+    if (error) {
+      console.warn('Auth session okunamadı:', error);
+      try { await sb.auth.signOut({ scope:'local' }); } catch (_) {}
+      return renderAuth('Oturum süresi dolmuş. Lütfen tekrar giriş yapın.');
+    }
+    if (!data?.session) return renderAuth();
+    await afterLogin(data.session);
+  } catch (err) {
+    console.error('Auth başlangıç hatası:', err);
+    return renderAuth('Oturum alınamadı. Lütfen sayfayı yenileyip tekrar giriş yapın.');
+  }
 }
 
 async function afterLogin(session){
+  if (!session?.access_token || !session?.user?.id) {
+    return renderAuth('Oturum bilgisi eksik. Lütfen tekrar giriş yapın.');
+  }
   S.session = session;
   let prof = null;
   for (let i = 0; i < 5 && !prof; i++){
@@ -300,21 +322,63 @@ async function loadLogs(){
   const { data } = await sb.from('event_log').select('*').order('created_at',{ascending:false}).limit(200);
   S.logs = data || [];
 }
+function cleanNotificationText(v){
+  return String(v ?? '')
+    .replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '')
+    .replace(/^[\s:–—-]+|[\s:–—-]+$/g,'')
+    .trim();
+}
+
+function notificationMessage(l){
+  const s = l.snapshot || {};
+  const label = cleanNotificationText(ACT[l.action]?.label || l.action);
+  const lines = [label];
+  if (l.action === 'yeni') {
+    lines.push(
+      `Organizasyon Adı: ${cleanNotificationText(l.event_name || '—')}`,
+      `Tarih: ${cleanNotificationText(s.date || '—')}`,
+      `Saat / Salon: ${cleanNotificationText(s.start || '—')}–${cleanNotificationText(s.end || '—')} / ${cleanNotificationText(s.hall || '—')}`,
+      `Kişi Sayısı - Durum: ${cleanNotificationText(s.pax ?? '—')} - ${cleanNotificationText(s.status || '—')}`,
+      `Giren: ${cleanNotificationText(l.actor_name || '—')}`
+    );
+  } else if (l.action === 'revize') {
+    lines.push(
+      `Organizasyon Adı: ${cleanNotificationText(l.event_name || '—')}`,
+      `Tarih: ${cleanNotificationText(s.date || '—')}`,
+      `Saat / Salon: ${cleanNotificationText(s.start || '—')}–${cleanNotificationText(s.end || '—')} / ${cleanNotificationText(s.hall || '—')}`,
+      `Değişiklik: ${(Array.isArray(l.changes) ? l.changes : []).map(c => `${cleanNotificationText(c.l)}: ${cleanNotificationText(c.o || '—')} → ${cleanNotificationText(c.n || '—')}`).join('; ') || '—'}`,
+      `Düzenleyen: ${cleanNotificationText(l.actor_name || '—')}`
+    );
+  } else if (l.action === 'silindi') {
+    lines.push(
+      `Organizasyon Adı: ${cleanNotificationText(l.event_name || '—')}`,
+      `Tarih: ${cleanNotificationText(s.date || '—')}`,
+      `Saat / Salon: ${cleanNotificationText(s.start || '—')}–${cleanNotificationText(s.end || '—')} / ${cleanNotificationText(s.hall || '—')}`,
+      `Silen: ${cleanNotificationText(l.actor_name || '—')}`
+    );
+  } else if (l.action === 'iptal') {
+    lines.push(
+      `Organizasyon Adı: ${cleanNotificationText(l.event_name || '—')}`,
+      `Tarih: ${cleanNotificationText(s.date || '—')}`,
+      `Saat / Salon: ${cleanNotificationText(s.start || '—')}–${cleanNotificationText(s.end || '—')} / ${cleanNotificationText(s.hall || '—')}`,
+      `İptal Eden: ${cleanNotificationText(l.actor_name || '—')}`
+    );
+  } else {
+    lines.push(
+      `Organizasyon Adı: ${cleanNotificationText(l.event_name || '—')}`,
+      `Düzenleyen: ${cleanNotificationText(l.actor_name || '—')}`
+    );
+  }
+  return lines.map(cleanNotificationText).filter(Boolean).join('\n');
+}
+
 function subscribeRealtime(){
   if (S.channel) sb.removeChannel(S.channel);
   S.channel = sb.channel('banquet')
     .on('postgres_changes',{event:'*',schema:'public',table:'events'}, async () => { await loadEvents(); if (!document.querySelector('.overlay')) renderApp(); })
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'event_log'}, async p => {
       const l = p.new;
-      const s = l.snapshot || {};
-      let msg = `${ACT[l.action]?.label || l.action}\n`;
-      msg = msg.replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '');
-      if (l.action === 'yeni') msg += `Organizasyon Adı: ${l.event_name || '—'}\nTarih: ${s.date || '—'}\nSaat / Salon: ${s.start || '—'}–${s.end || '—'} / ${s.hall || '—'}\nKişi Sayısı - Durum: ${s.pax ?? '—'} - ${s.status || '—'}\nGiren: ${l.actor_name || '—'}`;
-      else if (l.action === 'revize') msg += `Organizasyon Adı: ${l.event_name || '—'}\nTarih: ${s.date || '—'}\nSaat: ${s.start || '—'}–${s.end || '—'}\nSalon: ${s.hall || '—'}\nDeğişiklik: ${(l.changes || []).map(c => `${c.l}: ${c.o || '—'} → ${c.n || '—'}`).join('; ') || '—'}\nDüzenleyen: ${l.actor_name || '—'}`;
-      else if (l.action === 'silindi') msg += `Tarih: ${s.date || '—'}\nSaat: ${s.start || '—'}–${s.end || '—'}\nSalon: ${s.hall || '—'}\nSilen: ${l.actor_name || '—'}`;
-      else if (l.action === 'iptal') msg += `Tarih: ${s.date || '—'}\nSaat: ${s.start || '—'}–${s.end || '—'}\nSalon: ${s.hall || '—'}\nİptal Eden: ${l.actor_name || '—'}`;
-      else msg += `${l.event_name || '—'}\nDüzenleyen: ${l.actor_name || '—'}`;
-      toast(msg);
+      toast(notificationMessage(l));
       await loadLogs();
       if (!document.querySelector('.overlay')) renderApp();
     })
@@ -348,6 +412,11 @@ async function onAuthSubmit(e){
   try{
     const { data, error } = await sb.auth.signInWithPassword({ email, password: pass });
     if (error) throw new Error(error.message === 'Invalid login credentials' ? 'E-posta veya şifre hatalı.' : error.message);
+    if (!data?.session) {
+      const check = await sb.auth.getSession();
+      if (check.error || !check.data?.session) throw new Error('Auth session missing. Giriş oturumu oluşturulamadı.');
+      return afterLogin(check.data.session);
+    }
     return afterLogin(data.session);
   }catch(err){
     $('#authErr').textContent = err.message; btn.disabled = false;
@@ -740,7 +809,32 @@ document.addEventListener('click', async ev => {
   if (a === 'overlay'){ if (ev.target === t) closeModal(); return; }
   switch(a){
     case 'recheck': recheck(); break;
-    case 'logout': { const btn = t; btn.disabled = true; try { clearInterval(S.poll); await removePushRow(); const r = await sb.auth.signOut(); if (r.error) throw r.error; S.session = null; S.profile = null; location.reload(); } catch (err) { btn.disabled = false; toast('Çıkış yapılamadı: ' + (err.message || err)); } break; }
+    case 'logout': {
+      const btn = t; btn.disabled = true;
+      try {
+        clearInterval(S.poll);
+        await removePushRow();
+        const current = await sb.auth.getSession();
+        if (current.data?.session) {
+          const r = await sb.auth.signOut({ scope:'local' });
+          if (r.error && r.error.name !== 'AuthSessionMissingError') throw r.error;
+        }
+        S.session = null; S.profile = null;
+        try { localStorage.removeItem('sb-wtmbjhibkcjtjobcjldy-auth-token'); } catch (_) {}
+        renderAuth();
+      } catch (err) {
+        btn.disabled = false;
+        const msg = String(err?.message || err || '');
+        if (/Auth session missing/i.test(msg)) {
+          S.session = null; S.profile = null;
+          try { localStorage.removeItem('sb-wtmbjhibkcjtjobcjldy-auth-token'); } catch (_) {}
+          renderAuth();
+        } else {
+          toast('Çıkış yapılamadı: ' + msg);
+        }
+      }
+      break;
+    }
     case 'tab': S.view = t.dataset.v; renderApp(); break;
     case 'hall': S.hall = t.dataset.h || null; renderApp(); break;
     case 'prev': S.cur = new Date(S.cur.getFullYear(), S.cur.getMonth()-1, 1); renderApp(); break;
