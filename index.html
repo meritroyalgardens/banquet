@@ -252,7 +252,7 @@ function toast(msg, ms=4500){
    ==================================================================== */
 async function boot(){
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
-  sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') { S.session=null; S.profile=null; S.channel && sb.removeChannel(S.channel); S.channel=null; renderAuth(); } });
+  sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') location.reload(); });
   const { data:{ session } } = await sb.auth.getSession();
   if (!session) return renderAuth();
   await afterLogin(session);
@@ -299,19 +299,12 @@ function subscribeRealtime(){
       const l = p.new;
       const s = l.snapshot || {};
       let msg = `${ACT[l.action]?.label || l.action}\n`;
-      if (l.action === 'yeni') msg += `Tarih: ${s.date || '—'}\nSaat / Salon: ${s.start || '—'}–${s.end || '—'} / ${s.hall || '—'}\nKişi Sayısı: ${s.pax ?? '—'}\nDurum: ${s.status || '—'}\nGiren: ${l.actor_name || '—'}`;
+      if (l.action === 'yeni') msg += `${l.event_name || '—'}\nTarih: ${s.date || '—'}\nSaat: ${s.start || '—'}–${s.end || '—'}\nSalon: ${s.hall || '—'}\nKişi Sayısı: ${s.pax ?? '—'}\nDurum: ${s.status || '—'}\nOrganizasyon Sahibi: ${l.actor_name || '—'}`;
       else if (l.action === 'revize') msg += `Organizasyon Adı: ${l.event_name || '—'}\nTarih: ${s.date || '—'}\nSaat: ${s.start || '—'}–${s.end || '—'}\nSalon: ${s.hall || '—'}\nDeğişiklik: ${(l.changes || []).map(c => `${c.l}: ${c.o || '—'} → ${c.n || '—'}`).join('; ') || '—'}\nDüzenleyen: ${l.actor_name || '—'}`;
       else if (l.action === 'silindi') msg += `Tarih: ${s.date || '—'}\nSaat: ${s.start || '—'}–${s.end || '—'}\nSalon: ${s.hall || '—'}\nSilen: ${l.actor_name || '—'}`;
       else if (l.action === 'iptal') msg += `Tarih: ${s.date || '—'}\nSaat: ${s.start || '—'}–${s.end || '—'}\nSalon: ${s.hall || '—'}\nİptal Eden: ${l.actor_name || '—'}`;
       else msg += `${l.event_name || '—'}\nDüzenleyen: ${l.actor_name || '—'}`;
       toast(msg);
-      if (pushState() === 'granted') {
-        try {
-          const title = ACT[l.action]?.label || l.action;
-          const body = msg.split('\n').slice(1).join('\n');
-          new Notification(title, { body, tag: `banquet-${l.id || Date.now()}` });
-        } catch (_) {}
-      }
       await loadLogs();
       if (!document.querySelector('.overlay')) renderApp();
     })
@@ -413,7 +406,7 @@ function evCard(e){
   return `<button class="ev ${e.status}" style="--c:${hallColor(e.hall)}" data-act="open" data-id="${e.id}">
     <span class="ev-time">${t5(e.start_time)} – ${t5(e.end_time)}</span>
     <span class="ev-main"><strong>${esc(e.name)}</strong>
-      <span class="ev-sub"><span>${esc(e.hall)}</span><span>Kişi Sayısı: ${e.pax}</span><span>Fiyat: ${e.price_per_pax ?? '—'} ${esc(e.currency || '')} / kişi</span><span>Organizasyon Sahibi: ${esc(e.created_by_name || '—')}${esc(e.created_by_phone || '') ? `, ${esc(e.created_by_phone)}` : ''}</span></span>
+      <span class="ev-sub"><span>${esc(e.hall)}</span><span>Kişi Sayısı: ${e.pax}</span><span>Organizasyon Sahibi: ${esc(e.created_by_name || '—')}${esc(e.created_by_phone || e.organizer_phone || e.phone || '') ? `, ${esc(e.created_by_phone || e.organizer_phone || e.phone)}` : ''}</span></span>
     </span>
     <span class="badge ${e.status}">${STATUS[e.status]}</span>
   </button>`;
@@ -498,10 +491,10 @@ function logHtml(l, showName=true){
   let details = '';
   if (l.action === 'yeni') details = `
     <div class="log-meta"><b>Tarih:</b> ${esc(s.date || '—')}</div>
-    <div class="log-meta"><b>Saat / Salon:</b> ${esc(s.start || '—')}–${esc(s.end || '—')} / ${esc(s.hall || '—')}</div>
+    <div class="log-meta"><b>Saat:</b> ${esc(s.start || '—')}–${esc(s.end || '—')}</div>
+    <div class="log-meta"><b>Salon:</b> ${esc(s.hall || '—')}</div>
     <div class="log-meta"><b>Kişi Sayısı:</b> ${esc(s.pax ?? '—')}</div>
-    <div class="log-meta"><b>Durum:</b> ${esc(s.status || '—')}</div>
-    <div class="log-meta"><b>Giren:</b> ${esc(l.actor_name || '—')}</div>`;
+    <div class="log-meta"><b>Durum:</b> ${esc(s.status || '—')}</div>`;
   else if (l.action === 'revize') details = `
     <div class="log-meta"><b>Organizasyon Adı:</b> ${esc(l.event_name || '—')}</div>
     <div class="log-meta"><b>Tarih:</b> ${esc(s.date || '—')}</div>
@@ -521,7 +514,7 @@ function logHtml(l, showName=true){
     <div class="log-meta"><b>İptal Eden:</b> ${esc(l.actor_name || '—')}</div>`;
   else details = `<div class="log-meta"><b>Düzenleyen:</b> ${esc(l.actor_name || '—')}</div>${changesHtml(l.changes)}`;
   return `<div class="log">
-    <div class="log-h"><span class="badge ${l.action}">${label}</span>${showName && l.action !== 'yeni' ? '' : ''}</div>
+    <div class="log-h"><span class="badge ${l.action}">${label}</span>${showName && l.action !== 'yeni' ? '' : (showName ? `<strong>${esc(l.event_name)}</strong>` : '')}</div>
     ${l.action !== 'revize' && l.action !== 'silindi' && l.action !== 'iptal' ? `<p class="log-meta">${esc(l.actor_name || '—')}, ${fmtStamp(l.created_at)}</p>` : ''}
     ${details}
   </div>`;
@@ -554,8 +547,7 @@ async function openDetail(id){
       <div><small>Salon</small>${esc(e.hall)}</div>
       <div><small>Kişi Sayısı</small>${e.pax}</div>
       <div><small>Durum</small>${STATUS[e.status] || esc(e.status || '—')}</div>
-      <div><small>Fiyat</small>${e.price_per_pax ?? '—'} ${esc(e.currency || '')} / kişi</div>
-      <div class="wide"><small>Organizasyon Sahibi</small><b>${esc(e.created_by_name || '—')}</b>${esc(e.created_by_phone || '') ? `<br><small>Telefon</small>${esc(e.created_by_phone)}` : ''}</div>
+      <div class="wide"><small>Organizasyon Sahibi</small><b>${esc(e.created_by_name || '—')}</b>${esc(e.created_by_phone || e.organizer_phone || e.phone || '') ? `<br><small>Telefon</small>${esc(e.created_by_phone || e.organizer_phone || e.phone)}` : ''}</div>
       <div><small>Giriş zamanı</small>${fmtStamp(e.created_at)}</div>
       ${e.updated_by_name && e.updated_at !== e.created_at ? `<div class="wide"><small>Son güncelleme</small>${esc(e.updated_by_name)}, ${fmtStamp(e.updated_at)}</div>` : ''}
       ${e.notes ? `<div class="wide"><small>Not</small>${esc(e.notes).replace(/\n/g,'<br>')}</div>` : ''}
@@ -586,16 +578,13 @@ function openForm(id){
       <label>Bitiş<input id="f_end" type="time" value="${t5(v.end_time)}"></label>
       <label class="full">Salon<select id="f_hall">${Object.keys(HALLS).map(h => `<option ${h===v.hall?'selected':''}>${esc(h)}</option>`).join('')}</select></label>
       <label>Pax<input id="f_pax" type="number" inputmode="numeric" min="0" value="${v.pax}"></label>
-      <label>Organizasyon Sahibi<input id="f_owner_name" value="${esc(e ? (e.created_by_name || '') : '')}" placeholder="Ad Soyad"></label>
-      <label>Telefon<input id="f_owner_phone" type="tel" inputmode="tel" value="${esc(e ? (e.created_by_phone || '') : '')}" placeholder="05xx xxx xx xx"></label>
-      <label>Fiyat / kişi<input id="f_price" type="number" inputmode="decimal" min="0" step="0.01" value="${e ? (e.price_per_pax ?? '') : ''}" placeholder="0.00"></label>
-      <label>Döviz<select id="f_currency">${Object.entries(CURS).map(([k,label]) => `<option value="${k}" ${(e ? e.currency : 'EUR')===k?'selected':''}>${label}</option>`).join('')}</select></label>
-      <label>Durum<select id="f_status">${Object.keys(STATUS).map(s => `<option value="${s}" ${s===v.status?'selected':''}>${STATUS[s]}</option>`).join('')}</select></label>
+            <label>Durum<select id="f_status">${Object.keys(STATUS).map(s => `<option value="${s}" ${s===v.status?'selected':''}>${STATUS[s]}</option>`).join('')}</select></label>
       <label class="full">Not<textarea id="f_notes" placeholder="Menü, oturma düzeni, özel istekler…">${esc(v.notes)}</textarea></label>
-      ${e ? `<div class="by full">Giren: <b>${esc(e.created_by_name || '—')}</b></div>` : ''}
+      <div class="by">Organizasyon Sahibi: <b>${esc(e ? e.created_by_name : S.profile.full_name)}</b>${esc(e ? (e.created_by_phone || e.organizer_phone || e.phone || '') : (S.profile.phone || '')) ? `, ${esc(e ? (e.created_by_phone || e.organizer_phone || e.phone) : S.profile.phone)}` : ''}</div>
     </div>
     <div class="err" id="f_err"></div>
     <div class="actions"><button class="btn primary" id="f_save" data-act="save" data-id="${e ? e.id : ''}">${e ? 'Değişiklikleri kaydet' : 'Kaydet'}</button><button class="btn" data-act="close">Vazgeç</button></div>`);
+  // Fiyat alanı kullanıcı arayüzünden kaldırıldı; mevcut fiyat verisi korunur.
 }
 
 function findConflicts(row, selfId){
@@ -609,8 +598,7 @@ async function saveForm(id){
     name: $('#f_name').value.trim(), event_date: $('#f_date').value,
     start_time: $('#f_start').value, end_time: $('#f_end').value,
     hall: $('#f_hall').value, pax: parseInt($('#f_pax').value,10),
-    price_per_pax: parseFloat($('#f_price').value || '0'), currency: $('#f_currency').value,
-    created_by_name: $('#f_owner_name').value.trim(), created_by_phone: $('#f_owner_phone').value.trim(),
+    price_per_pax: id ? (S.events.find(x => x.id === id)?.price_per_pax || 0) : 0, currency: id ? (S.events.find(x => x.id === id)?.currency || 'EUR') : 'EUR',
     status: $('#f_status').value, notes: $('#f_notes').value.trim()
   };
   const err = m => { $('#f_err').textContent = m; };
@@ -618,32 +606,14 @@ async function saveForm(id){
   if (!row.event_date) return err('Tarih seçin.');
   if (!row.start_time || !row.end_time) return err('Başlangıç ve bitiş saatini girin.');
   if (!Number.isInteger(row.pax) || row.pax < 0) return err('Pax sayısını girin.');
-  if (!row.created_by_name) return err('Organizasyon sahibinin adını girin.');
-  if (!Number.isFinite(row.price_per_pax) || row.price_per_pax < 0) return err('Fiyatı girin.');
 
   const conf = findConflicts(row, id);
   if (conf.length && !confirm(`Bu salonda aynı saatte başka organizasyon var:\n\n${conf.map(c => `• ${c.name} (${t5(c.start_time)}–${t5(c.end_time)}, ${STATUS[c.status]})`).join('\n')}\n\nYine de kaydedilsin mi?`)) return;
 
   const btn = $('#f_save'); btn.disabled = true; err('');
-  let r;
-  if (id) {
-    r = await sb.from('events').update(row).eq('id', id);
-  } else {
-    r = await sb.from('events').insert(row).select('*').single();
-  }
+  const r = id ? await sb.from('events').update(row).eq('id', id) : await sb.from('events').insert(row);
   if (r.error){ btn.disabled = false; return err('Kaydedilemedi: ' + r.error.message); }
-  if (!id && r.data) {
-    // Sunucu tarafında event_log trigger'ı varsa onu kullan; yoksa yeni kaydı burada oluştur.
-    const { data: existingLogs } = await sb.from('event_log').select('id').eq('event_id', r.data.id).eq('action', 'yeni').limit(1);
-    if (!existingLogs || existingLogs.length === 0) {
-      const snapshot = { date: row.event_date, start: row.start_time, end: row.end_time, hall: row.hall, pax: row.pax, status: row.status };
-      await sb.from('event_log').insert({
-        event_id: r.data.id, action: 'yeni', event_name: row.name, snapshot, actor_name: S.profile.full_name || '—'
-      });
-    }
-  }
   await loadEvents();
-  await loadLogs();
   if (!id) S.sel = row.event_date;
   if (!id) S.cur = toDate(row.event_date);
   closeModal();
