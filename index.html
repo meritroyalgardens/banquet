@@ -154,11 +154,11 @@ input,select,textarea{font:inherit;color:inherit}
 .f .full{grid-column:1/-1}
 .f .date-time-row{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 14px;width:100%;min-width:0}
 .f .date-time-row label{min-width:0}
-.f .date-time-row input{width:100%;min-width:0;max-width:100%;height:40px}
+.f .date-time-row input{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;height:42px;min-height:42px;padding:9px 10px;line-height:normal;font:400 15px var(--sans);border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
 @media(max-width:640px){.f .date-time-row{grid-template-columns:1fr;gap:10px}}
 .f input,.f select,.f textarea{display:block;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:#fff;font-weight:400;color:var(--ink);width:100%;min-width:0;max-width:100%}
-.f input[type="time"]{min-width:0;width:100%;max-width:100%;appearance:auto;-webkit-appearance:auto}
-.f input[type="date"]{min-width:0;width:100%;max-width:100%}
+.f input[type="time"]{min-width:0;width:100%;max-width:100%;height:42px;min-height:42px;appearance:auto;-webkit-appearance:auto}
+.f input[type="date"]{min-width:0;width:100%;max-width:100%;height:42px;min-height:42px}
 .f textarea{min-height:84px;resize:vertical}
 .total{grid-column:1/-1;background:var(--brass-soft);border-radius:8px;padding:9px 12px;font-weight:600;display:flex;justify-content:space-between}
 .by{grid-column:1/-1;font-size:13px;color:var(--mute)}
