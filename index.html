@@ -54,6 +54,12 @@ input,select,textarea{font:inherit;color:inherit}
 .tab .n{background:var(--ink);color:#fff;border-radius:99px;font-size:11px;padding:1px 7px;margin-left:5px}
 .wrap{max-width:1100px;margin:0 auto;padding:14px 16px 110px}
 
+/* ---------- banquet chart PDF ---------- */
+.report-toolbar{display:flex;justify-content:flex-end;gap:8px;margin:0 0 12px}
+.pdf-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.pdf-range-note{font-size:13px;color:var(--mute);margin:8px 0 0}
+@media(max-width:640px){.report-toolbar{justify-content:stretch}.report-toolbar .btn{width:100%;min-height:44px}}
+
 /* ---------- banner ---------- */
 .banner{background:var(--brass-soft);border:1px solid #e3d3a8;border-radius:var(--r);padding:10px 12px;display:flex;gap:10px;align-items:center;margin-bottom:12px;font-size:14px}
 .banner span{flex:1}
@@ -203,6 +209,8 @@ input,select,textarea{font:inherit;color:inherit}
 <div id="root"></div>
 <div id="modal-root"></div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.20/pdfmake.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.20/vfs_fonts.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ====================================================================
@@ -474,6 +482,7 @@ function renderApp(){
     ${tabs.map(([k,l,n]) => `<button class="tab" role="tab" data-act="tab" data-v="${k}" aria-selected="${S.view===k}">${l}${n ? `<span class="n">${n}</span>` : ''}</button>`).join('')}
   </nav>
   <main class="wrap">
+    <div class="report-toolbar"><button class="btn brass" data-act="pdf-open">Banquet Chart PDF</button></div>
     ${pushBanner()}
     ${S.view==='takvim' ? viewCalendar() : S.view==='liste' ? viewList() : S.view==='iptal' ? viewRemoved() : viewHistory()}
   </main>
@@ -608,6 +617,110 @@ function logHtml(l, showName=true){
 }
 function viewHistory(){
   return S.logs.length ? `<div class="list">${S.logs.map(l => logHtml(l)).join('')}</div>` : `<div class="empty">Henüz hareket yok.</div>`;
+}
+
+/* ====================================================================
+   BANQUET CHART PDF
+   ==================================================================== */
+let banquetPdfBlob = null;
+let banquetPdfName = '';
+function openPdfRange(){
+  const today = ymd(new Date());
+  const monthEnd = ymd(new Date(new Date().getFullYear(), new Date().getMonth()+1, 0));
+  openModal(`
+    <button class="x" data-act="close" aria-label="Kapat">×</button>
+    <h2>Banquet Chart PDF</h2>
+    <p class="pdf-range-note">Rapor için başlangıç ve bitiş tarihlerini seçin. Yalnızca aktif organizasyonlar listelenir.</p>
+    <div class="f">
+      <label>Başlangıç tarihi<input id="pdf_from" type="date" value="${today}"></label>
+      <label>Bitiş tarihi<input id="pdf_to" type="date" value="${monthEnd}"></label>
+    </div>
+    <div class="err" id="pdf_err"></div>
+    <div class="actions"><button class="btn primary" data-act="pdf-generate">PDF Oluştur</button><button class="btn" data-act="close">Vazgeç</button></div>`);
+}
+function pdfDateLabel(value){
+  return new Date(value+'T00:00:00').toLocaleDateString('tr-TR',{day:'2-digit',month:'long',year:'numeric',weekday:'long'});
+}
+function makeBanquetPdf(){
+  const from = $('#pdf_from')?.value, to = $('#pdf_to')?.value;
+  const err = $('#pdf_err');
+  if (!from || !to) { if(err) err.textContent='Lütfen başlangıç ve bitiş tarihlerini seçin.'; return; }
+  if (from > to) { if(err) err.textContent='Bitiş tarihi başlangıç tarihinden önce olamaz.'; return; }
+  if (!window.pdfMake) { if(err) err.textContent='PDF kütüphanesi yüklenemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.'; return; }
+  const rows = S.events.filter(e => e.state === 'active' && e.event_date >= from && e.event_date <= to)
+    .sort((a,b) => a.event_date.localeCompare(b.event_date) || t5(a.start_time).localeCompare(t5(b.start_time)));
+  const body = [[
+    {text:'Tarih',style:'tableHead'}, {text:'Saat',style:'tableHead'},
+    {text:'Organizasyon Adı',style:'tableHead'}, {text:'Salon',style:'tableHead'},
+    {text:'Pax',style:'tableHead',alignment:'right'}
+  ]];
+  rows.forEach(e => body.push([
+    {text:pdfDateLabel(e.event_date),style:'dateCell'},
+    {text:`${t5(e.start_time)} – ${t5(e.end_time)}`,noWrap:true},
+    {text:String(e.name || ''),bold:true},
+    {text:String(e.hall || '')},
+    {text:String(e.pax ?? ''),alignment:'right',bold:true}
+  ]));
+  if (!rows.length) body.push([{text:'Seçilen tarih aralığında aktif organizasyon bulunamadı.',colSpan:5,alignment:'center',margin:[6,8],color:'#6b7688'}, {}, {}, {}, {}]);
+  const doc = {
+    pageSize:'A4', pageOrientation:'landscape', pageMargins:[34,76,34,42],
+    info:{title:'Banquet Chart',subject:'Merit Lefkoşa Hotel & Casino Banquet Chart'},
+    header:function(){return {margin:[34,20,34,0],stack:[
+      {text:'MERIT LEFKOŞA HOTEL & CASINO',fontSize:9,bold:true,color:'#a07c45',characterSpacing:1.1},
+      {text:'Banquet Chart',fontSize:23,bold:true,color:'#0e1d62',margin:[0,3,0,0]},
+      {text:`${pdfDateLabel(from)}  —  ${pdfDateLabel(to)}`,fontSize:9,color:'#596579',margin:[0,3,0,0]},
+      {canvas:[{type:'line',x1:0,y1:8,x2:770,y2:8,lineWidth:1.2,lineColor:'#a07c45'}]}
+    ]};},
+    content:[
+      {table:{headerRows:1,widths:[150,88,'*',160,48],body},layout:{
+        fillColor:function(row){return row===0?'#0e1d62':(row%2===0?'#f1f3f6':null);},
+        hLineColor:function(i){return i===1?'#a07c45':'#d9dee5';},vLineColor:function(){return '#e3e6eb';},
+        hLineWidth:function(i){return i===1?1.3:0.5;},vLineWidth:function(){return 0.4;},
+        paddingLeft:function(){return 8;},paddingRight:function(){return 8;},paddingTop:function(){return 7;},paddingBottom:function(){return 7;}
+      }},
+      {text:`Toplam organizasyon: ${rows.length}    |    Toplam pax: ${rows.reduce((n,e)=>n+(Number(e.pax)||0),0)}`,fontSize:9,bold:true,color:'#0e1d62',alignment:'right',margin:[0,12,0,0]}
+    ],
+    footer:function(currentPage,pageCount){return {margin:[34,0,34,18],columns:[
+      {text:'MERIT LEFKOŞA HOTEL & CASINO',fontSize:8,color:'#7b8492'},
+      {text:`${currentPage} / ${pageCount}`,fontSize:8,color:'#7b8492',alignment:'right'}
+    ]};},
+    defaultStyle:{font:'Roboto',fontSize:9,color:'#273247'},
+    styles:{tableHead:{fontSize:9,bold:true,color:'#ffffff',margin:[0,2,0,2]},dateCell:{fontSize:8.5,color:'#0e1d62',bold:true}}
+  };
+  banquetPdfName=`Banquet-Chart-${from}-${to}.pdf`;
+  pdfMake.createPdf(doc).getBlob(blob=>{
+    banquetPdfBlob=blob;
+    const url=URL.createObjectURL(blob);
+    openModal(`<button class="x" data-act="close" aria-label="Kapat">×</button>
+      <h2>PDF hazır</h2><p class="pdf-range-note">${rows.length} organizasyon rapora eklendi. Dosyayı indirebilir, yazdırabilir veya cihazınızın paylaşım menüsünden gönderebilirsiniz.</p>
+      <div class="pdf-actions">
+        <button class="btn primary" data-act="pdf-download">PDF'yi indir</button>
+        <button class="btn brass" data-act="pdf-share">Paylaş</button>
+        <button class="btn" data-act="pdf-print">Yazdır</button>
+      </div>`);
+    const downloadBtn = document.querySelector('[data-act="pdf-download"]');
+    if(downloadBtn) downloadBtn.dataset.url=url;
+  });
+}
+async function shareBanquetPdf(){
+  if(!banquetPdfBlob) return toast('Önce PDF oluşturun.');
+  const file=new File([banquetPdfBlob],banquetPdfName,{type:'application/pdf'});
+  try{
+    if(navigator.share && (!navigator.canShare || navigator.canShare({files:[file]}))) await navigator.share({files:[file],title:'Banquet Chart'});
+    else { downloadBanquetPdf(); toast('Bu cihaz dosya paylaşımını desteklemiyor; PDF indirildi.'); }
+  }catch(e){ if(e.name!=='AbortError') toast('Paylaşım açılamadı: '+(e.message||e)); }
+}
+function downloadBanquetPdf(){
+  if(!banquetPdfBlob) return toast('Önce PDF oluşturun.');
+  const url=URL.createObjectURL(banquetPdfBlob),a=document.createElement('a');
+  a.href=url;a.download=banquetPdfName;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+function printBanquetPdf(){
+  if(!banquetPdfBlob) return toast('Önce PDF oluşturun.');
+  const url=URL.createObjectURL(banquetPdfBlob),w=window.open(url,'_blank');
+  if(!w){ downloadBanquetPdf(); return toast('Yazdırma penceresi açılamadı; PDF indirildi.'); }
+  w.addEventListener('load',()=>{try{w.focus();w.print();}catch(_){}},{once:true});
 }
 
 /* ====================================================================
@@ -880,6 +993,11 @@ document.addEventListener('click', async ev => {
     case 'restore': setState(id,'active','Organizasyon geri alınsın mı?','Organizasyon geri alındı.'); break;
     case 'permanent-delete': await permanentlyDeleteEvent(id); break;
     case 'push': enablePush(); break;
+    case 'pdf-open': openPdfRange(); break;
+    case 'pdf-generate': makeBanquetPdf(); break;
+    case 'pdf-download': downloadBanquetPdf(); break;
+    case 'pdf-share': shareBanquetPdf(); break;
+    case 'pdf-print': printBanquetPdf(); break;
   }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.querySelector('.overlay')) closeModal(); });
