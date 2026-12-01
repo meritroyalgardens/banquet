@@ -222,7 +222,7 @@ const CFG = {
   VAPID_PUBLIC_KEY: 'BBjOPKSH-_Tva6EbuslaiYXH2i7s9a8xQsvktOziAta-8YvTrpJ6xMwnkU-BvkGOevjt3mBITPuQFMxNIJ-xMv0'
 };
 
-const HALLS = { 'Reha Arar Salonu':'var(--reha)', 'Panorama Restaurant':'var(--pano)', 'VIP Lounge':'var(--vip)' };
+const HALLS = { 'Reha Arar Salonu':'var(--reha)', 'Panorama Restaurant':'var(--pano)', 'VIP Lounge':'var(--vip)', 'Konser':'#7656a8', 'Catering':'#56804b' };
 const STATUS = { teklif:'Teklif', confirmed:'Confirmed' };
 const CURS = { TRY:'TL', EUR:'EUR', GBP:'GBP', USD:'USD' };
 const ACT = {
@@ -624,17 +624,35 @@ function viewHistory(){
    ==================================================================== */
 let banquetPdfBlob = null;
 let banquetPdfName = '';
+let banquetPdfFrom = '';
+let banquetPdfTo = '';
 function openPdfRange(){
   openModal(`
     <button class="x" data-act="close" aria-label="Kapat">×</button>
     <h2>Banquet Chart PDF</h2>
-    <p class="pdf-range-note">Önce başlangıç tarihini, ardından bitiş tarihini takvimden seçin. Yalnızca aktif organizasyonlar listelenir.</p>
-    <div class="f">
-      <label>1. Başlangıç tarihi<input id="pdf_from" type="date" value="" autocomplete="off"></label>
-      <label>2. Bitiş tarihi<input id="pdf_to" type="date" value="" min="" disabled autocomplete="off"></label>
-    </div>
+    <p class="pdf-range-note">Rapor için tarih aralığını tek butondan seçebilirsiniz. Yalnızca aktif organizasyonlar listelenir.</p>
+    <button class="btn brass" data-act="pdf-date-range" style="width:100%;min-height:48px">${banquetPdfFrom && banquetPdfTo ? `${pdfDateLabel(banquetPdfFrom)} – ${pdfDateLabel(banquetPdfTo)}` : 'Tarih Aralığı Seç'}</button>
     <div class="err" id="pdf_err"></div>
     <div class="actions"><button class="btn primary" data-act="pdf-generate">PDF Oluştur</button><button class="btn" data-act="close">Vazgeç</button></div>`);
+}
+function openPdfDateRange(){
+  openModal(`
+    <button class="x" data-act="close" aria-label="Kapat">×</button>
+    <h2>Tarih Aralığı</h2>
+    <p class="pdf-range-note">Önce başlangıç, ardından bitiş tarihini seçin.</p>
+    <div class="f">
+      <label>Başlangıç tarihi<input id="pdf_from" type="date" value="${banquetPdfFrom}" autocomplete="off"></label>
+      <label>Bitiş tarihi<input id="pdf_to" type="date" value="${banquetPdfTo}" min="${banquetPdfFrom}" autocomplete="off"></label>
+    </div>
+    <div class="err" id="pdf_err"></div>
+    <div class="actions"><button class="btn primary" data-act="pdf-date-save">Tarihleri Onayla</button><button class="btn" data-act="close">Vazgeç</button></div>`);
+}
+function savePdfDateRange(){
+  const from=$('#pdf_from')?.value || '', to=$('#pdf_to')?.value || '';
+  const err=$('#pdf_err');
+  if(!from || !to){if(err)err.textContent='Lütfen başlangıç ve bitiş tarihlerini seçin.';return;}
+  if(from>to){if(err)err.textContent='Bitiş tarihi başlangıç tarihinden önce olamaz.';return;}
+  banquetPdfFrom=from; banquetPdfTo=to; openPdfRange();
 }
 function pdfDateLabel(value){
   return new Date(value+'T00:00:00').toLocaleDateString('tr-TR',{day:'2-digit',month:'long',year:'numeric',weekday:'long'});
@@ -643,7 +661,7 @@ function meritLefkosaLogoData(){
   return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAMAAABrrFhUAAABCGlDQ1BJQ0MgUHJvZmlsZQAAeJxjYGA8wQAELAYMDLl5JUVB7k4KEZFRCuwPGBiBEAwSk4sLGPCCb9cgai/r4leHFXCmpBYnA+kPQKxSBLScgYFRBMgWSYewNUDsJAjbBsQuLykoAbIDQOyikCBnIDsFyNZIR2InIbGTC4pA6nuAbJvcnNJkqL0gF/Ok5oUGA2kOIJZhKGYIYnBncAL5H6IkfxEDg8VXBgbmCQixpJkMDNtbGRgkbiHEVBYwMPC3MDBsO48QQ4RJQWJRIliIBYiZ0tIYGD4tZ2DgjWRgEL7AwMAVDQsIHG5TALvNnSEfCNMZchhSgSKeDHkMyQx6QJYRgwGDIYMZAKVRPz6hsXhXAAAAwFBMVEX8+/r5+fj4+Pb59/f39/j39/f49/X29/n29/T49vj69vX29vf48+7x5trSvqPDpX+8o3zAnnG9m2u7m2y8nGe8m2i7m2i5nYC6nG23nXO+mm69mmy+mmu8mmu+mmq9mmq8mmq+mmi9mmi8mmm6mmy6mmm+mW2/mWq7mWq5mWq8mGy6l2e2l2qjjHlfV2RCP1oaJVgRHmEMHl8THV0OHWQOHWIOHWANHWILHWARG2MPHGIQHF4NHGMOGFoIF1YHE1Zgq+2uAAAjlklEQVR42u1dCWOiyBI2ibdJlFOkQWjkUjwJgiCa//+vXhWgiZpjs5Ps2+DWzGQicnR/1N3d1ZXalVPlPwC+nVq1WjX7eXa4oA+urNbqrTfp5c6/AIC7drXRqNXbrcYpFX1p12u1er1+flWjegcXwFVvU73ebDTu2ne/ggPqCMBd9bwPBQ6dO0SnXb+ADREDIN6kahW/+S0AZMxcbVTbbxKigwicXQDftOCrxtsXtTIQEIbfAUAdXtftbaOat7qgVuvurnXXqtZu4esLVXAHl9RvayAId+cEF93dAmwA0C8BoF5vNZr3H1AdX+gZAADZR5c0EbNfA0C707h/7L5Ljw83bwBw8/DxJR0QhF8CQLvdqN53p+4YyBt78Hc8nsJ/2QH4PH1sN85FoN6pPEwn3rig4y9jvMqd9gGzu/pvAQBM/s19d8xlJEkyK0kDVuJIRg5lAYDm3ZlCrzcrj1PWcfKTiMROTU5RimuI2nu4+REv4EcAuGu02nf3XY/VM5Jsyk1nEyn/pDuc5PXub+vnANzCFdLEKc6y2NlUMBy1+DgGAJqN36IDTgEY8bYh9OczpuiLQkRh8FDpnF3UvHkYUIHYxVnsYD6gilwGAHReGyn9xaw7yj8SwivTx0sAQAIcniP5SS4zW/TpRCJlAEAUFLu/WBwAMHVeGXfva2cIoAQoPGfmJ3ndOQCgirZWSMRvBoATlEl/sewXL5MbUZWTHs6e2wEJEAk1uPykESDWNxR+WAYAROJY/cV+xrj5R0PhuAsZ6IAEcKbjHCVgv+iLRKclAACVoNhfPM8ZD3qmawK1TQ5k4NSogd/gcZztGPpI1yyLmT8jADI1SsABAjGAA54XA1F0RMG2FcmiBtqBNiYOMChotcEL6rlUlPQRoZpjicwCATAUoQxKUFAQgP1yxowVQXAcjeNoZgfqrVozA6DTQglQqCrpKqHEltjZEgAYjYZlAQBEYL+fdyecKlBHM03qTLv3ncy1b2Wxc639OB06BAFQbG7MzPf7UgGAHLBZ9G2LgAowTKI4LshAA7ter1VvOxAI9UTHsU1dUxRiTRCv0gEQgAyIxFapQYitoAw0as1Wq3nXum02IBASNNsmI5ARRWRmy00JAdjPewAAUTWqAaN7EBE2EYB6q9lsgASwhChg9gVUgfP9qnwArMAOWKatWjYVdE52ew+VJiZOaq16s3Hfc2WTM6ii6rZk9RbPZQQgBhmwHIhwDQCAEJAB4AAEoNmsPAwI4fSRoRDbGYMEhAiAayijMolA8DzvjnlbLmKi6WO706xVoVOgAh6nedgzsm0evKB9sAYATI2oJQJgHeygT4It52+VjDMZwP43W/dd8wWASW++C5LyAbBKUAY0dZIfVcn0odJqIgDgBg7UoqtENeTZMs5EoGQAJNsAfSGr0GsaC0oADQDYQpCAQjB0QZxAIBSEMQCglguAYBs8L3oyxxcAKBYERMABtygBY7YI+3iUgOcg44CSARCH0RZkwBSLiJ+YEiiBausGbcC4OFcXRaa/BBVQQgBWUfCEMlB0acTJ6Ay2WncYCMmkMHgQCc+WT0FQRg5YRysAwLQKJajTKcpAq15HN9A6ZIPN7vx5FaWlFIE0gJj42FWRn0BA1Gy0Kg99TxUK3ShKeGopRWAdBoG/mzEH545XUAY6jSoOiMhHAJjZzo/j9bqEAPhxgDLA56lBgZdlr9sGGQAJIDItAPDABoTrOAxLCUCIMvACgMKjDFQeejwAMDqmgzdhWE4Aoq2fyUABAJUVAQOiysOUnxT+MaaDl2kYbsMSikAQhH4SP897Xv6qqawqOErafvSUgx+IAyLPqyTaBkEZAYj8NN4t+zyxR7pqDFVBFiEguu95ssSrZCToiiL2F7snODH41a5wvdZqty4BiICS7dOMmcgitSnheZuCDDxMh+Af27LBc7bGzJ62KzxxVUIA1lGahqvnOaPZ4tAWCC/ajvcINsCxdd6eUEMiHibD1kkahWUEIFynaZDsFn0q8bYjqrxuU7730PUAAME2qcJJ/ADDZjitlAAkCXYtADswRgB0kdgOLz32QB40gYiODQDMlhGclMKpZQUgxeSwJRBHEHViG4LFSIJhK4JuOYo5xWRY3v+klEpwnawjtG8iR2zwfRUdkCAE4iJFEUa2yKnZaeskKacSBBuQrNeRj0kB3RQEbSiKpu2MOAsBGMq8KYMXFK0zAIIyArDOKIuJeY6ONA3cAcXQVeAAzaAyP+5iOjijcprBAwCLPgELoOmvSXOIOO6BDXh1VlkBCHGQUDtOACvyIzbL4ZDgFQAQgx1gLGKfASAb2YDI9goAgL4xok31UwAIa/XADbwCAJLtBmTAPWRAjkqAk0ACwisQAUx4zrsiPVWCOrGY2T6O/fIDkIe6vKKd6QALjGAclAKAd/IBRdeCYAUyIPGnDKCbIAG7uPAVSg1AjAN/EA+cAYASsE6jpPwAJOFmhTMF3FMAMBkGgVB8FQAk6XLGngJg8f3lZr1JrgGAJEiC/YyxziVgma432ysQgXUSoCHsjU4loDd/XqVJEpYfAH8bB0+75Uw5lQE44ymIj2agxABE0MswBBnwCDFU1RAEQgQPZ4b5aRwHV6AD4tCPssTYRDFMU+BFWRVdBmxAFMbBFQAQhkmUBrvlQNYotSc8b8q8NuktdkEKNuAKPEHfT5I0CJ5mzIjy9kTEQVIHJCAIQAL8KwBgswlACILnOePKvEM4weaFCUqAn8TBZnMFSjACX8j3N4sBJwmOIykOL00Gi72/DRP8svzB0CZMUn+b4goSznFExREk9IL8bRD44RUowSCEnkY4UM6Iku3wjsNl6WAQgLIAgPmADwBYh+s0wB72ONUxeYVaZm+xh29SsBDvAGCVKCFyJJABQzA5ImIcsD378goAABnoepYt25LYne3XVwgAJsYsxSYW311cIwBZcliktiHSVwMi1wNAsl3v512Ld4wsGZZcoQhgH22R6i4OCcZJyQC4+xSANNmBDEi8yfSX+zhOSwTAJxmhwiPexH42UG72ZvttnG6uDYB1FKyfF31LnIAbGAbp+uoAgJg4XM5YWekvd+uoVDrgLwGQJJsAB8pxjRQIwBUCsPUjXEWVr5Hyt1cHACiBMAA70McVdWGYXJ8OCIIwifezLgRCSRj/35Vgs91qtFqNZvU7COtHfg5AFAQ4SDh/9teb6BMO0HoPlUaj9S2tazZa9Ub1rnoOQLvRvGs0b88Byqrd3DaB6vX6LVD9FeUFD+tnBGdWb++700+sgJ/GfrqcLVI/jT5RgqwLHICrjOvvuF4FvXEYWnxWn7HZagMGzcYJANVDKcv6V6j99kXZsU8BwOUTQfA0X25wLc0nHGD2H/Ce55U2v9bMguAu93Cs0TgB4P7xm6l7XB72DgCbNfi/Ubx88v14GwQfAzCSut/dwIebVwB0bh763tTzpvDvz2mK5FH6MQBREic4RhT4YZrEUfghAAKf3/hbmpe38FDQLueAm/ueKLG8JMuKosgHUo50eQg/cBIQx3Gvz1FkhYVDrGB8zAEROH9+uAVvaJsAFuHHAOiiQFmW5Q7NIOTtFr15hMsaeSjvCM0dcjI7uADAMzneUsWvkEEzMs4O87pJNEPUPwZgsw02URxugBE2wdb/GABOdYbE5HThlL7UzANZIi9x/CkAHQRAtgXNFgzDON7fONLlIfhVONz55BzDoIptO472MQDrEABIgQswEvwUAMVxHFuGu56SgY14v43ZIUM47T8likFk+iYAnEH07yFVe5kF954nGK6jdbrGoaBofS4BFyKg5TfUTulvtY0Sh3L6DwPwmt4D4EM6B+AbKQNA/Q+A/wD4D4D/APgQAPX/D4D57QCo7wFQu3lgeM4VvYlnAXlu5jO6L+6jdaAvHcFDHtzN9XACRPglBHaLvuiaHl7/Z88/kFH0Z+xO3JFknnPAQ88aMN2fIqa72H2NAwCA7g+2ZyBfiEDXnM0XP0cQ9H6JA/zN8kfakfdxPpMudYA5mM3my+cfos3G/xID+P7mp5qyXMxmA/NCB/QM22G6fWCD5X6/XT09rSBQ3a6+geI4DoIk/ZoIBBFmzL6HQrjTE3Toab/fwcvvdxlHli8BEGV7zOsFBrvdFi4Lku23UJjE8Tb+EgDxNgmSMAy/4+lBnELotdsv897z/MQWDekiHOYlaSBJlnDgg93zbo2Jmiin9fG3r1Icr7f+ZvNlDoi2gNvffOjrZq9X2+3+Oet9jxG8sQm9tEZvcAAn8NQRRdd1uaMsbNZBkqyjMCzul66/Tn4QbdM0/JoVXIdJgvPmoq9cE+V5pQMKYZZ8Dzb7fdF7bjwxLR7DaOkNEfBkRaRKXszGnTgK08sweE6SFUhCGvmYvopwJlcUfa0r+DdNvgZAGCbpGh76xYtCxDkNfNCha1BgIMTPWe8HDKO4rkoUVRepBo6QfekHnHiCgmpPDL7XA0YAPtiBPAI7xiBPm02UBsH630lBkIK1AbFPgH2SONlB7+fzWa/HGxOZHFJUBhlSTvnEFeZ5WbYNz5N63UGOAfQ/BhBQNv+1ACRBBC8IXtQTNHYHnD+fzXpdxjCoLcs8/xUABEHnXEwojq2DQnje+6vVNmeEfykA+OpB3z8FYa70Zj1GdqeSbDuseqxX9y4AxmsAZFkVeZEQXiDKa6Xog1Xf+v6/FADfD+N45e8PBk+GWEAUeEIE6IssfwUAg2LKlQfTSBRKR2OLMkyOwQZUQLj+1yqBYJMbPIYxeFE0HNsEvQ+/icJhr4b3AGDoawBEkQ5tW+NFzrQVYyQInGsYRwcB1WBY6N3/e6eLJoSoAo/OjsdbJscRjSqEE0VdthVgghcAhm8A0J+6Q1aWOVVVFEIwr20DOTbeQFSJSghneSpzMI7o2YKehYeCwYrBZ0Nn4Z/r9DbMHFV0F1A7x9j7nPN7DMNZliSZnKqNRIsjmE+X7aEu4fiN6+o6kRU6np75AbX2w2N3PB2bLPTd1gRjaGhDSrXhcKi9rnLgejzDMLMZYrCL0c9PcAkImJ0g+gdVQ4SrK6DPaZBgC1aZyofeQ9t4z32dRtGyDoAEjFToFbFx3Go8nfYeH+7vTobHW5X2PWAwmHrakFVNEbHDUYQTALDgy8gdm8AHuYOwB48jW+jih0ESpP+grK/BHdts1sB6Pii9zNyDqyeZrqCrr9NIAADleThoiSKnC+zI86Zd6H270jqbH9DsNCqVAgMwgCyZmJwonA0+gCUBZ0q1LFPOlCLog70fZ2P74Lom/xwHbPxNmsZPqPKfd8vc4E3Glqq6StbK1xBoKASoEWTVmw6w95XKTafZPAXgtom7fbZyDHpTb2IrrClL6mlSDpAkZGgIAOlkImd8gMYxk8NwHf1jAKRphFF2nDM+OjuTiamCoh8S4P+z4hwsKASWle1j73H/ztpxNkUxP6DVquEkkGbztlJpPzw89qZTD7wB9zQ5OkIANPCrJjpYScuUGGZQOAj+No7/MQBQ7W1yZwe8fH5sIbcS2aYaAnCyKlm1VOBnD8U+6/3t/T30Ene3qZ7qgFY2taXV6tQ6tducEaaep7MnCMDdOU5XwDRIFo+DjqrFH/kg/Mdc5ODw7jG6d12DOpQHxc9pCjZPPc3ts3ou9g+3lZvbTqeT7eGLPT0VgUYDMMm2SAUmqNc7NzkG46lnseBHFijYBBSqjp4VtW38SUzT9YQDBs8QPR8jwJ8y+sF6k0d43S4z8lxTlomejRwLvJoZ/cOWfaqusqzlTc1C7JsZ3eJ8oNdbnhYA5BOoUBlkE90AglbroBSnE1niIJZE9tJHI+QDUCwQWSIuYG0Fc6wVDsLueROuVllYGn2nSoDg3gc1u15td8+Hd6+5pj5SXZRKl9gOeHrw7qF5oPnB4oO5lyfTKVP0vlXN5nTl/cOuNv7CPMFOp4oKIVOKnijJLD96d8jBdUUKdmGGGOzRPfjeiAHi+wAjPFD5ixkYvKHnee+2ZcQLqsoB4/cKpdfp/O2Jks1GZhxRKXqeJX406MJakwnwASrFHUYMyfZbtR6E+ll82+/1GHvish8NRfGCe1B6jUbjj2aKNrM5ZsBCDygM5scjVbxhjsVCIez332oUMLzPes/w4pgT+Y8HwEy0dw+VSgUUe7Ne/wMAWu02GIV6+759lykE7sMHExn8aNkc52nV5eY7Ux1Pmdi7U9B5iiB8MgLYRcav37czs9Zut/4+ALhPOPqId210lB977ocPdmzJBNuYi8HS/1Yl6Bd5Tc1zpYFsf9gON5P9drve6IDi+0wIPhaBRqNTuzlaA8v6WAR4j3+xiNF3hgagAZ4PuV3e+6QdljU9ury1zmdK4DUAIDHV3CYe5tq2j733NJY7PtcAjws8AmMIrodmZPGCNXbJ0Sfa5jHqt7p+wWq7P2R4WXcEwdpE0XBzOlvRXGH0es4UxykOOL4Q8j1A+9v15t1Lr8D+nc44PnqCLYyImugmgUd0V7/rdO5u0AhmXrHCvla7GgVnEF64YIP5pbhB4Migee/BCIKv8mNhUQKxD/JBn2GBD6QJTtRTbJWHtgjKSRgMDXa9zBSADofOgJ/bwM7V0NM7vuJTRwijoWy2N1A7d4Ow92MinSk/jIqpY9uqhdkS0xzLTDczf8+7IFj9YFAYbldBsMvjvy7DjMcWj/ku3MdTh3j3zExDAKgeheGuDb0C/6/exHUBhdd34goDZwAbQFBYbVTvDow/tlhKRU49L/84guhalg2BmJbIM91ZERnjgET6kxEBhv++H+1RIeQYmKZkgV9uQ4xGz6pU6pwuUFYsosCbyk292QERaOWMcAZAq5q7yrUOvPpDbkSUZfCxh87wzAPUHA3xhnc/ObjA+02WjI+3SfSTUXEU5SmwONkcwyHbNIENLIEeNu19cQmHjmJDH7IBjiwLgntb5XQeDOHCAtSYhdiPPUtgOQikTQVnqQ7PAKCKbE8m9jFbvgtXOAwbZqrvJzNjaRBkAxPwsFXwgoHpuhZy/FkzFQBAIaZkEoF6R4UALn6jVr9rnydEOp2j2Hs8z2Uvn6J2MUDVnnk8purRXOyzQaMsOZEGmKYJ0h9NDCUJ7tMAgUFQcEKRFOgy1HPsMwAUAj4T9IBmaVFW4L1DUgCi/rOECCiBQzJoaqm4MaY8MQlrQFilgr07EQF3BAbvkAgJg9UK+h5EIa7/WIfR+kezAglqgQCeFADUKVblCjZHDMAwuGdaECJWRTME8I4J+JAyCx5CESHdnOmAauHruCzLKoCXYuDomIn/gIEsiRCINyHKUCYTuXt49yG++jVmJzPBz9PjP5wWCTENH+fxdrSJwmIsCI3joNeVJxNTFykdop22UIaJo5icJYKjoJAJRPTEzZXiYcHIcYJEF6w9O2QPqa8DFwkGHTqOIIKXb4mWOVEKc7/DQch/Lgv6CV/E6w14irmjqOBYkADKj1DM2ujGuaM45BVvOu1ezA8w2aHtkAv33gY9YIB+FXnRZbp5pIdDQ+HTP5kE/DRFhjN60nw8GJTiBIwUiD7qMM08j+AU1dYl6Y15gixVLgDgOIg9LckceQbbLfIdu9XKj1IsBhX9SwCAWCnE2RSrVWYYMgyoZ0kSvDWLOweAqLYh8tIFAGOVqsZFrVuJkwcDS2Ty3h/mCeB4DEr+v6X/0JTCKoCjeDSO4nQwkHX2PIuhjRSqU+lyniBHdeHMmTSo5rzkPPe7rZ/NvcFhuTgBNfwvASD3DtJs+g7oYP9lgJz3BPfcj9WEIeUmlyJgqnR45ku64PEXBu95n9teHAYLgmxELN7+W5RgiPNhQA+mcZ47TMAeF8YRMwijU+OoCMqbALi2A6wxysYBVAyqPU8pchvP+xQhTtKM07AaIBqhIC98FRzo9Sj9y5HgD7Pkwfr9ex9OyCexoXOAwokT8xJk0qODoHieiCHcCEe2dJvYDqdf6AAGp8jwokZkwo4gxvHYw9SYzSZ7Im6Rkz0l/wAfo/SvUYS2+4sOYpBNk/yrT8gpyH/mUAQoFsnm+SmPHHnPMjmeV2ViaDx4huRSCXoSWg7NUGTV46Vet5ggljl5f0QxztxZf1FhQBfWma79E9puo1wpIgY9iRo43YWCbbQG3BuTpDDuI7wFgQBEePno9zZAg/8UJ/4fEPqsG9//6mRpP8LX+CcPjsJsnmy8PY6fs7wnirI0pKxxaQUgZODMgQzOTmHw1itQKeBsbjPe/xNKMuf9q4o9AFP7R4TMG4JuBOwPkWOvx0hTScUSbheeILg7ejG4k5v7BGeErYoJKH9Avh9ijjD5oncbQ4QN7PMHtM58g+0W/cQkjl8cBMeVxEsO8I7mfhOiUU03eCluj+X/GcGdMFP0tWGCTXbNnz17tw0zHQz9hzulq6cn/zhtWLxcPE3y3i9/hp7CL4pA+PRDLckxkOWLRVPS7CdpsfvieoHd4kfb80Yw5DEMozDsDxDctPfVZXO425ysMPKPtAfIfWu2+MQcme73k6hY4/7fAQAXuP0AWaZrSOon0+W/d+WoaP0tAH5o5ajAab8AgB9cOjvihgb3HwDXDoDyBgAEAFCG30D5HOMj/SUA3iuhcbyLYeCNv6V5bwPAUEE3BTpUhi8gvJTRuTz07hFlSHlRoPQ4nCQowptFVNIgSbI4OcEBhY+LqDgOL6hwY2zel1t0ekhxHJtIb6wbnHBE5hTOhD8HMklBrw4djh2PHM45HiEOgbOU4zjNe1Vk0nwtHYT9abD+pIiKAneX5QnB5uX0/vNfjpgXHcGTqGGrovjGsjmBKqLAi/DnQK9KA10cev+IqGaLjj6pI5SVUoeQNwKnPbzMFpwBAK0SNVy7cHzeX2mReHkEbkR5HPG7DIYmQ+qIRIZI8ViSyT7S5aF3j9gyQUYj3CcAJGvofxqkUYQLyz8ppqZbnDJ0CEds+Qstejn08h18S2yH2JccMLGoY5lYnkjDGeZO8VtGh0OvSvgcixlpr0/SQMIUSzQ00zSMTwAIfQBgjdm7yP+soiR13MnIEC2leOCrYkqvnu+8Tcorgo8TkzjmxcrR++6gP/g+6vUHKv0UgChNnnbbIEg/B0Ab9LF9ve9r4SkA1cbDd1N3zH4GQBpsnxbLbGuNz2uKfjc1q2cFFW8q2Z+cKm/TB18VX+MPuM1d5fO6wlGUxrslbrMYROvgw9LaKgBQuckf8Vkj/grh3LHG6XqBWudbqV3/vLY4KIAn6ObiebWOouCv1Bb/1ib+/0trh1GI26/O90EYbtPoLwBQruLq/hY8oOUMd9hJwq1/fQBstkmwWfTdLFm03VwfABHEALjPCm64jQN61wYA7jAb4G5TKAPxxZK7a6gu7692i74pjUEG4k1ybcXVA9+Pn0ACLHOMu40GL3tMXQsHYDllkABLwH2m/OCTfEAZlSA4AYuBzPGiCV9G1wfAerXez3sTjtdtZv4cXd8GC0kc7GaMQyQd99u8wj1G1sFmOZAdTaKGDN9eIwAgAaZAbcqbEA8kV7jLzH7GmDylVDRx1+X46gDAnYc5w+F1g8iDrOJm+Co5WnoAQogDeq6pKLxg6NlWO1cGQBLgZnuqrfLAA+AL7bKaOC/eQPld4c1yZlsjWTUcwbLIIF9p/IJA2QEI1/tFz7YEW8W56ybuPH2oEHElAGTbjHG8rahgByXccOx0dKz0AKTLmWSCAnBEARyBiQgyEL5ODZcYgCSNQtxuk7EkXXAUcUR5lVgYE8eJf1x1XGYAok0YhyABr4uAeCADPgJwBWYw3PhJ4i9nzMkyBtJf7rfxS7XOEgPgb0JwAhb90VnVB9x6NgijKwAgCtAGdE/L4GTJ4W18DWYwTINteC4BuivPlpttsN6WH4A4SUPo3flaLg5OWUXJNQCw3aAETM8q0oAh3K82aXwNZjCOQQLM8+JHDO69mV6DI7SJd4v++SYu6kToLZ5X0TUoQX/1PO9559WgVBFl4BoAAARwQOS8MBsnYmJsfQWucIBekHOxqJ1TDTzpClzhYLWf91z5fBo0R9zufB9fgSsc+PsZM7bPazNyQ7QDyRUAgDPDiKnww6w6J8nqUhlwlmGKOEBSfgCewAuaEJE6WLqdmKrGSTrVOF5UQAaen8oPwBYHRIig2BrWp+UEA/Wfxqk8yXyh0gOQbJYz3lQcMtRNTjFEQTCymfWcIVgUTis9ADg10LUMWxVUkwwNazw2shr+nC2IBk4aLDsAWTpYpLYocKZKrUF3oFDF5ATRNsQJM3tKyg4ASIAsjRxHFDlTo2bvoTulBscJgq2Zkjw4lGItLQCr50V3LNo2z+nQa37avX+cUp7jFEJtWRwzEA+UFYDET+NNHD/PmbGoEEE3bE5ip4+Vx6mj6ragUoWIOEi4iv0k8N8CoNX65QAEiR+HyxnNUyGGo5qq9FB5YFRumJdCVFyKs+c35QQgWCdJuN3jVqJ5b6miet37xn13zOLveW4UYuKnECvWlBCAIAlXPqaDs14RwjsoAU2QAXZIi0V2LigBP4nykLFsACRRGL8MiBCbp8MBdKvyMNAptSc5AE5/uYn9KCihCMSxH8bQrWI9pWLrAkjAbbMGMgBGsNjoj3ThzG2UlhKADQAw744PlWklfvrYrtczGZBoER5nhtAHa1FCAILNarucsQUABgLwUGm2QQZMQdIKAEw2swPBrwagXmu1W5dmMO/Vcc8zlQUJqDRrTTyVK8ZJXEWDU5+C9Fc7Qu8AEAUoAd5hUbnNe4+VerNx17x59HhSVO7V0BCugqiEAIAbBHEAoxY14FUlk4BaowEyMOUPa80NTA5vgrCMAMT+fjEQzKKnYAZ7BQA39z3LVg/lHVQ8t4wAgBkECTAOu0OoivfYvms2AIB2+3EqH2dKeJgUiJNSAgAS4NmHQcHhNFMBoNrrIAPHRbJkiCtIkjICgFwtOc6hT7j3c7tRbbcabaxldwDAoRIOlP9uEXjbD8BkmOXYRannoddtN+qtar3aAG/o0cP9vFRd0wWKMvCmI/TL8wEAwIwRqc3SfCNEkAAAoAVaoF0HZ3B4AIAfYXK4hAAEm2VftnjFzno1xDo2uNnDLQJw8zAYCdn2QWTCi7iCpIwpMcyGCggAGkIF3MB6p9HKShe0ISDy+AwBsI7iBCdMlRCA3QwAsOzM5XFltAG3AECr2rhr1zAgAgAEzrZF0cHZ8yXMCS5nsipIWMBdcAkBCQD2b8GZAEAVZMBSKRVUjUqCYfcXSfkAwEiYn5i8gVtZc+Pu/U3jFtwAMIOt9k3jvjslLqWqQmWbt8AO7EoEgPMCgGzwoyGlOkhAu9NqAgB1PLvTqKAzCADYgg1aAOwAcICpH0KkXw3AiLep2F8848wwkaWao8mmRL1DFRvQgvCvU3kY25IgqLYypIIlDZbPuLLcdorQafybOUC0DR4AmPdMSxBGRCGmqhrQoZNtIG8wKSDoxAEBMbIV5QCARQ7Zg18NgGALyAFzZqwDAJxuqsbQe7w/vabTBmdQUCdUBYdAVJkZAKAanDAqAQBDZQQALGesCF0TOSzap2SpgBMAMCkwUu0cgBHbXy76E8od5pL9agCI4QAAix7aeVHndCJQbXAmAQDAfU/UVdtQdUDAMLqLRd92jtNJfzUAHEUA5l2vKLGnqSxIQP1cBFAGdAc3DRwhAPNFf+QQrQwAmNQR+osZ46oqBwLhUFn2Hivtu9MI8r7yMBF0ag81XVUVjZkt+rw1or8SgFq93kLP5sABjsMO5gPJxHKOmsbyVAQJOAOgBgFRT+B5U9Nwh2ciDeagEw4b6Knjc6vxbwegkQEgZER0Xp1OZQ5MwGgkjEyFYiB0vhVsowoyQImUXyNIA7hEZ4tbCCMAoNGs/xIAGrV6FURgzOdFLU1XBM9G4sSssiXP2RTdwHNubnTQGZTlrAImnClJEvSezath8qOcAxq/BoAaADDFuoWTyWBiWqY5mU6LSobmdIw24AKARuVhMB2bh7PMaVY7tfg47cMl9drLlun/agBa9Xq1ev9RMcP7VvX2XGyqrU8uadTrrV+SE4RXhXtXvk+4/+vZRRAVNj6qgYj7J9frvwQAVGnVbCtfpGqnWu10WgfCzX1rrct32arV871AM8KSh7jndfERuo93/CUAVBuN23b7pLFN4PBDR1uNDrzL877gLunNV/sBV6u3AFTjGDHetYGtqr8DgMwZevdl4aa/70NXff+yn2noTwHwe+jqAfgf/p6CXICE9oIAAAAASUVORK5CYII=';
 }
 function makeBanquetPdf(){
-  const from = $('#pdf_from')?.value, to = $('#pdf_to')?.value;
+  const from = banquetPdfFrom, to = banquetPdfTo;
   const err = $('#pdf_err');
   if (!from || !to) { if(err) err.textContent='Lütfen başlangıç ve bitiş tarihlerini seçin.'; return; }
   if (from > to) { if(err) err.textContent='Bitiş tarihi başlangıç tarihinden önce olamaz.'; return; }
@@ -764,10 +782,10 @@ async function openDetail(id){
       <div><small>Saat</small>${t5(e.start_time)} – ${t5(e.end_time)}</div>
       <div><small>Salon</small>${esc(e.hall)}</div>
       <div><small>Kişi Sayısı</small>${e.pax}</div>
-      <div><small>Durum</small>${STATUS[e.status] || esc(e.status || '—')}</div>
+      ${e.hall !== 'Konser' ? `<div><small>Durum</small>${STATUS[e.status] || esc(e.status || '—')}</div>
       <div><small>Kişi Başı Fiyat</small>${esc(money(e.price_per_pax || 0, e.currency || 'EUR'))}</div>
       <div><small>Toplam Tutar</small><b>${esc(money((Number(e.pax || 0) * Number(e.price_per_pax || 0)), e.currency || 'EUR'))}</b></div>
-      <div class="wide"><small>Organizasyon Sahibi</small><b>${esc(e.created_by_name || '—')}</b>${esc(e.created_by_phone || e.organizer_phone || e.phone || '') ? `<br><small>Telefon</small>${esc(e.created_by_phone || e.organizer_phone || e.phone)}` : ''}</div>
+      <div class="wide"><small>Organizasyon Sahibi</small><b>${esc(e.created_by_name || '—')}</b>${esc(e.created_by_phone || e.organizer_phone || e.phone || '') ? `<br><small>Telefon</small>${esc(e.created_by_phone || e.organizer_phone || e.phone)}` : ''}</div>` : `<div class="wide"><small>Sanatçı</small><b>${esc(e.name)}</b></div>`}
       <div><small>Giriş zamanı</small>${fmtStamp(e.created_at)}</div>
       ${e.updated_by_name && e.updated_at !== e.created_at ? `<div class="wide"><small>Son güncelleme</small>${esc(e.updated_by_name)}, ${fmtStamp(e.updated_at)}</div>` : ''}
       ${e.notes ? `<div class="wide"><small>Not</small>${esc(e.notes).replace(/\n/g,'<br>')}</div>` : ''}
@@ -795,26 +813,27 @@ function updateCalcTotal(){
   outEl.textContent = money(pax * price, cur);
 }
 
-function openForm(id){
+function openForm(id, hallOverride){
   const e = id ? S.events.find(x => x.id === id) : null;
-  const v = e || { name:'', event_date:S.sel, start_time:'19:00', end_time:'23:00', pax:'', price_per_pax:'', currency:'EUR', hall:S.hall || Object.keys(HALLS)[0], status:'teklif', notes:'' };
+  const v = { ...(e || { name:'', event_date:S.sel, start_time:'19:00', end_time:'23:00', pax:'', price_per_pax:'', currency:'EUR', hall:S.hall || Object.keys(HALLS)[0], status:'teklif', notes:'' }), ...(hallOverride ? {hall:hallOverride} : {}) };
+  const isConcert = v.hall === 'Konser';
   openModal(`
     <button class="x" data-act="close" aria-label="Kapat">×</button>
-    <h2>${e ? 'Organizasyonu düzenle' : 'Yeni organizasyon'}</h2>
+    <h2>${e ? (isConcert ? 'Konseri düzenle' : 'Organizasyonu düzenle') : (isConcert ? 'Yeni konser kaydı' : 'Yeni organizasyon')}</h2>
     <div class="f" id="form">
-      <label class="full">Organizasyon adı<input id="f_name" value="${esc(v.name)}" placeholder="Örn. Yılmaz düğün yemeği"></label>
-      <label>Organizasyon Sahibi<input id="f_owner" value="${esc(e ? (e.organizer_name || e.created_by_name || '') : '')}" placeholder="Ad Soyad"></label>
-      <label>Telefon Numarası<input id="f_phone" type="tel" value="${esc(e ? (e.organizer_phone || e.created_by_phone || e.phone || '') : '')}" placeholder="05XX XXX XX XX"></label>
+      <label class="full">${isConcert ? 'Sanatçı adı' : 'Organizasyon adı'}<input id="f_name" value="${esc(v.name)}" placeholder="${isConcert ? 'Sanatçı adını girin' : 'Örn. Yılmaz düğün yemeği'}"></label>
+      ${!isConcert ? `<label>Organizasyon Sahibi<input id="f_owner" value="${esc(e ? (e.organizer_name || e.created_by_name || '') : '')}" placeholder="Ad Soyad"></label>
+      <label>Telefon Numarası<input id="f_phone" type="tel" value="${esc(e ? (e.organizer_phone || e.created_by_phone || e.phone || '') : '')}" placeholder="05XX XXX XX XX"></label>` : ''}
       <label class="full">Tarih<input id="f_date" type="date" value="${v.event_date}"></label>
-      <label>Başlangıç<input id="f_start" type="time" value="${t5(v.start_time)}"></label>
-      <label>Bitiş<input id="f_end" type="time" value="${t5(v.end_time)}"></label>
-      <label class="full">Salon<select id="f_hall">${Object.keys(HALLS).map(h => `<option ${h===v.hall?'selected':''}>${esc(h)}</option>`).join('')}</select></label>
-      <label>Kişi Sayısı<input id="f_pax" type="number" inputmode="numeric" min="0" value="${v.pax}"></label>
-      <label>Durum<select id="f_status">${Object.keys(STATUS).map(s => `<option value="${s}" ${s===v.status?'selected':''}>${STATUS[s]}</option>`).join('')}</select></label>
+      <label>Başlangıç saati<input id="f_start" type="time" value="${t5(v.start_time)}"></label>
+      <label>Bitiş saati<input id="f_end" type="time" value="${t5(v.end_time)}"></label>
+      <label class="full">${isConcert ? 'Alan' : 'Salon / Alan'}<select id="f_hall">${Object.keys(HALLS).map(h => `<option ${h===v.hall?'selected':''}>${esc(h)}</option>`).join('')}</select></label>
+      <label>${isConcert ? 'Pax' : 'Kişi Sayısı'}<input id="f_pax" type="number" inputmode="numeric" min="0" value="${v.pax}"></label>
+      ${!isConcert ? `<label>Durum<select id="f_status">${Object.keys(STATUS).map(s => `<option value="${s}" ${s===v.status?'selected':''}>${STATUS[s]}</option>`).join('')}</select></label>
       <label>Kişi Başı Fiyat<input id="f_price" type="number" inputmode="decimal" step="0.01" min="0" value="${v.price_per_pax ?? ''}" placeholder="0.00"></label>
       <label>Döviz Cinsi<select id="f_curr">${Object.keys(CURS).map(c => `<option value="${c}" ${c===(v.currency||'EUR')?'selected':''}>${esc(c)} (${esc(CURS[c])})</option>`).join('')}</select></label>
       <div class="total"><span>Toplam Tutar</span><span id="f_total_val">${esc(money((Number(v.pax||0)*Number(v.price_per_pax||0)), v.currency||'EUR'))}</span></div>
-      <label class="full">Not<textarea id="f_notes" placeholder="Menü, oturma düzeni, özel istekler…">${esc(v.notes)}</textarea></label>
+      <label class="full">Not<textarea id="f_notes" placeholder="Menü, oturma düzeni, özel istekler…">${esc(v.notes)}</textarea></label>` : ''}
       <div class="by">Giren: <b>${esc(S.profile.full_name)}</b></div>
     </div>
     <div class="err" id="f_err"></div>
@@ -825,8 +844,38 @@ function openForm(id){
     if (el) el.addEventListener('change', updateCalcTotal);
   });
   updateCalcTotal();
+  const hallEl = $('#f_hall');
+  if (hallEl) hallEl.addEventListener('change', () => {
+    const selected = hallEl.value;
+    const currentName = $('#f_name')?.value || '';
+    const currentDate = $('#f_date')?.value || S.sel;
+    const currentStart = $('#f_start')?.value || '19:00';
+    const currentEnd = $('#f_end')?.value || '23:00';
+    const currentPax = $('#f_pax')?.value || '';
+    const currentPrice = $('#f_price')?.value || '';
+    const currentCurrency = $('#f_curr')?.value || 'EUR';
+    const currentStatus = $('#f_status')?.value || 'teklif';
+    const currentNotes = $('#f_notes')?.value || '';
+    const currentOwner = $('#f_owner')?.value || '';
+    const currentPhone = $('#f_phone')?.value || '';
+    const editingId = e?.id || '';
+    // Re-render the form when switching between the concert-only and standard form layouts.
+    S.hall = selected;
+    openForm(editingId, selected);
+    if ($('#f_name')) $('#f_name').value = currentName;
+    if ($('#f_date')) $('#f_date').value = currentDate;
+    if ($('#f_start')) $('#f_start').value = currentStart;
+    if ($('#f_end')) $('#f_end').value = currentEnd;
+    if ($('#f_pax')) $('#f_pax').value = currentPax;
+    if ($('#f_price')) $('#f_price').value = currentPrice;
+    if ($('#f_curr')) $('#f_curr').value = currentCurrency;
+    if ($('#f_status')) $('#f_status').value = currentStatus;
+    if ($('#f_notes')) $('#f_notes').value = currentNotes;
+    if ($('#f_owner')) $('#f_owner').value = currentOwner;
+    if ($('#f_phone')) $('#f_phone').value = currentPhone;
+    updateCalcTotal();
+  });
 }
-
 function findConflicts(row, selfId){
   const s = mins(row.start_time); let en = mins(row.end_time); if (en <= s) en += 1440;
   return S.events.filter(x => x.state === 'active' && x.id !== selfId && x.hall === row.hall && x.event_date === row.event_date)
@@ -834,19 +883,21 @@ function findConflicts(row, selfId){
 }
 
 async function saveForm(id){
-  const parsedPrice = parseFloat($('#f_price').value);
+  const isConcert = $('#f_hall').value === 'Konser';
+  const parsedPrice = isConcert ? 0 : parseFloat($('#f_price')?.value);
   const row = {
     name: $('#f_name').value.trim(), event_date: $('#f_date').value,
     start_time: $('#f_start').value, end_time: $('#f_end').value,
     hall: $('#f_hall').value, pax: parseInt($('#f_pax').value,10),
     price_per_pax: Number.isFinite(parsedPrice) && parsedPrice >= 0 ? parsedPrice : 0,
-    currency: $('#f_curr').value || 'EUR',
-    status: $('#f_status').value, notes: $('#f_notes').value.trim(),
-    created_by_name: $('#f_owner').value.trim() || S.profile.full_name,
-    created_by_phone: $('#f_phone').value.trim()
+    currency: isConcert ? 'EUR' : ($('#f_curr')?.value || 'EUR'),
+    status: isConcert ? 'confirmed' : $('#f_status').value,
+    notes: isConcert ? '' : ($('#f_notes')?.value.trim() || ''),
+    created_by_name: isConcert ? S.profile.full_name : ($('#f_owner')?.value.trim() || S.profile.full_name),
+    created_by_phone: isConcert ? '' : ($('#f_phone')?.value.trim() || '')
   };
   const err = m => { $('#f_err').textContent = m; };
-  if (!row.name) return err('Organizasyon adını yazın.');
+  if (!row.name) return err(isConcert ? 'Sanatçı adını yazın.' : 'Organizasyon adını yazın.');
   if (!row.event_date) return err('Tarih seçin.');
   if (!row.start_time || !row.end_time) return err('Başlangıç ve bitiş saatini girin.');
   if (!Number.isInteger(row.pax) || row.pax < 0) return err('Pax sayısını girin.');
@@ -1024,7 +1075,9 @@ document.addEventListener('click', async ev => {
     case 'restore': setState(id,'active','Organizasyon geri alınsın mı?','Organizasyon geri alındı.'); break;
     case 'permanent-delete': await permanentlyDeleteEvent(id); break;
     case 'push': enablePush(); break;
-    case 'pdf-open': openPdfRange(); break;
+    case 'pdf-open': banquetPdfFrom=''; banquetPdfTo=''; openPdfRange(); break;
+    case 'pdf-date-range': openPdfDateRange(); break;
+    case 'pdf-date-save': savePdfDateRange(); break;
     case 'pdf-generate': makeBanquetPdf(); break;
     case 'pdf-download': downloadBanquetPdf(); break;
     case 'pdf-share': shareBanquetPdf(); break;
