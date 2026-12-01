@@ -641,6 +641,24 @@ function openPdfRange(){
 function pdfDateLabel(value){
   return new Date(value+'T00:00:00').toLocaleDateString('tr-TR',{day:'2-digit',month:'long',year:'numeric',weekday:'long'});
 }
+function meritLefkosaLogoData(){
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="260" height="420" viewBox="0 0 260 420">
+    <rect width="260" height="300" fill="#ffffff" fill-opacity="0"/>
+    <path d="M130 8 L151 70 L215 45 L190 105 L252 130 L190 151 L215 215 L151 190 L130 252 L109 190 L45 215 L70 151 L8 130 L70 109 L45 45 L109 70 Z" fill="#10205f" stroke="#b99a57" stroke-width="7" stroke-linejoin="miter"/>
+    <text x="130" y="277" text-anchor="middle" font-family="Georgia,serif" font-size="42" font-weight="bold" fill="#b99a57" letter-spacing="-1">MERiT</text>
+    <text x="130" y="311" text-anchor="middle" font-family="Georgia,serif" font-size="24" fill="#10205f">Lefkoşa</text>
+    <path d="M34 324 H226" stroke="#10205f" stroke-width="2"/>
+    <text x="130" y="353" text-anchor="middle" font-family="Georgia,serif" font-size="20" fill="#10205f">Hotel &amp; Casino</text>
+    <g fill="#10205f">
+      <path d="M48 375 l5 11 12 1 -9 8 3 12 -11 -6 -11 6 3 -12 -9 -8 12 -1z"/>
+      <path d="M88 375 l5 11 12 1 -9 8 3 12 -11 -6 -11 6 3 -12 -9 -8 12 -1z"/>
+      <path d="M128 375 l5 11 12 1 -9 8 3 12 -11 -6 -11 6 3 -12 -9 -8 12 -1z"/>
+      <path d="M168 375 l5 11 12 1 -9 8 3 12 -11 -6 -11 6 3 -12 -9 -8 12 -1z"/>
+      <path d="M208 375 l5 11 12 1 -9 8 3 12 -11 -6 -11 6 3 -12 -9 -8 12 -1z"/>
+    </g>
+  </svg>`;
+  return 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)));
+}
 function makeBanquetPdf(){
   const from = $('#pdf_from')?.value, to = $('#pdf_to')?.value;
   const err = $('#pdf_err');
@@ -663,12 +681,17 @@ function makeBanquetPdf(){
   ]));
   if (!rows.length) body.push([{text:'Seçilen tarih aralığında aktif organizasyon bulunamadı.',colSpan:5,alignment:'center',margin:[6,8],color:'#6b7688'}, {}, {}, {}, {}]);
   const doc = {
-    pageSize:'A4', pageOrientation:'landscape', pageMargins:[34,76,34,42],
+    pageSize:'A4', pageOrientation:'landscape', pageMargins:[34,104,34,42],
     info:{title:'Banquet Chart',subject:'Merit Lefkoşa Hotel & Casino Banquet Chart'},
-    header:function(){return {margin:[34,20,34,0],stack:[
-      {text:'MERIT LEFKOŞA HOTEL & CASINO',fontSize:9,bold:true,color:'#a07c45',characterSpacing:1.1},
-      {text:'Banquet Chart',fontSize:23,bold:true,color:'#0e1d62',margin:[0,3,0,0]},
-      {text:`${pdfDateLabel(from)}  —  ${pdfDateLabel(to)}`,fontSize:9,color:'#596579',margin:[0,3,0,0]},
+    header:function(){return {margin:[34,12,34,0],stack:[
+      {columns:[
+        {image:meritLefkosaLogoData(),width:54,fit:[54,78],margin:[0,0,14,0]},
+        {width:'*',stack:[
+          {text:'Merit Lefkoşa Hotel & Casino',fontSize:10,bold:true,color:'#a07c45',characterSpacing:0.5,margin:[0,9,0,0]},
+          {text:'Banquet Chart',fontSize:23,bold:true,color:'#0e1d62',margin:[0,3,0,0]},
+          {text:`${pdfDateLabel(from)}  —  ${pdfDateLabel(to)}`,fontSize:9,color:'#596579',margin:[0,3,0,0]}
+        ]}
+      ]},
       {canvas:[{type:'line',x1:0,y1:8,x2:770,y2:8,lineWidth:1.2,lineColor:'#a07c45'}]}
     ]};},
     content:[
@@ -681,7 +704,7 @@ function makeBanquetPdf(){
       {text:`Toplam organizasyon: ${rows.length}    |    Toplam pax: ${rows.reduce((n,e)=>n+(Number(e.pax)||0),0)}`,fontSize:9,bold:true,color:'#0e1d62',alignment:'right',margin:[0,12,0,0]}
     ],
     footer:function(currentPage,pageCount){return {margin:[34,0,34,18],columns:[
-      {text:'MERIT LEFKOŞA HOTEL & CASINO',fontSize:8,color:'#7b8492'},
+      {text:'Managed by the Sales & Marketing Department',fontSize:8,color:'#7b8492'},
       {text:`${currentPage} / ${pageCount}`,fontSize:8,color:'#7b8492',alignment:'right'}
     ]};},
     defaultStyle:{font:'Roboto',fontSize:9,color:'#273247'},
