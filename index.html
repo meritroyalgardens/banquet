@@ -152,6 +152,10 @@ input,select,textarea{font:inherit;color:inherit}
 .f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;margin-top:14px;align-items:start;width:100%}
 .f label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:var(--ink-2);min-width:0;width:100%}
 .f .full{grid-column:1/-1}
+.f .date-time-row{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 14px;width:100%;min-width:0}
+.f .date-time-row label{min-width:0}
+.f .date-time-row input{width:100%;min-width:0;max-width:100%;height:40px}
+@media(max-width:640px){.f .date-time-row{grid-template-columns:1fr;gap:10px}}
 .f input,.f select,.f textarea{display:block;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:#fff;font-weight:400;color:var(--ink);width:100%;min-width:0;max-width:100%}
 .f input[type="time"]{min-width:0;width:100%;max-width:100%;appearance:auto;-webkit-appearance:auto}
 .f input[type="date"]{min-width:0;width:100%;max-width:100%}
@@ -209,6 +213,9 @@ input,select,textarea{font:inherit;color:inherit}
 <div id="root"></div>
 <div id="modal-root"></div>
 
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/tr.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.20/pdfmake.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.20/vfs_fonts.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -639,18 +646,24 @@ function openPdfDateRange(){
   openModal(`
     <button class="x" data-act="close" aria-label="Kapat">×</button>
     <h2>Tarih Aralığı</h2>
-    <p class="pdf-range-note">Önce başlangıç, ardından bitiş tarihini seçin.</p>
-    <div class="f">
-      <label>Başlangıç tarihi<input id="pdf_from" type="date" value="${banquetPdfFrom}" autocomplete="off"></label>
-      <label>Bitiş tarihi<input id="pdf_to" type="date" value="${banquetPdfTo}" min="${banquetPdfFrom}" autocomplete="off"></label>
-    </div>
+    <p class="pdf-range-note">Tek takvimden önce başlangıç, sonra bitiş tarihini seçin.</p>
+    <label class="pdf-range-picker-label">Tarih aralığı
+      <input id="pdf_range_picker" type="text" readonly placeholder="Başlangıç – Bitiş" style="width:100%;box-sizing:border-box;padding:13px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;font:inherit;cursor:pointer" value="${banquetPdfFrom && banquetPdfTo ? `${pdfDateLabel(banquetPdfFrom)} – ${pdfDateLabel(banquetPdfTo)}` : ''}">
+    </label>
     <div class="err" id="pdf_err"></div>
     <div class="actions"><button class="btn primary" data-act="pdf-date-save">Tarihleri Onayla</button><button class="btn" data-act="close">Vazgeç</button></div>`);
+  const picker=$('#pdf_range_picker');
+  if(picker && window.flatpickr){
+    const toLocalISO=d=>{const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0'),day=String(d.getDate()).padStart(2,'0');return `${y}-${m}-${day}`;};
+    flatpickr.localize(flatpickr.l10ns.tr);
+    flatpickr(picker,{mode:'range',dateFormat:'d.m.Y',defaultDate:banquetPdfFrom&&banquetPdfTo?[banquetPdfFrom,banquetPdfTo]:[],showMonths:1,allowInput:false,onChange:(dates)=>{picker.dataset.from=dates[0]?toLocalISO(dates[0]):'';picker.dataset.to=dates[1]?toLocalISO(dates[1]):'';}});
+  }
 }
 function savePdfDateRange(){
-  const from=$('#pdf_from')?.value || '', to=$('#pdf_to')?.value || '';
+  const picker=$('#pdf_range_picker');
+  const from=picker?.dataset.from || '', to=picker?.dataset.to || '';
   const err=$('#pdf_err');
-  if(!from || !to){if(err)err.textContent='Lütfen başlangıç ve bitiş tarihlerini seçin.';return;}
+  if(!from || !to){if(err)err.textContent='Lütfen aynı takvimde başlangıç ve bitiş tarihlerini seçin.';return;}
   if(from>to){if(err)err.textContent='Bitiş tarihi başlangıç tarihinden önce olamaz.';return;}
   banquetPdfFrom=from; banquetPdfTo=to; openPdfRange();
 }
@@ -824,9 +837,11 @@ function openForm(id, hallOverride){
       <label class="full">${isConcert ? 'Sanatçı adı' : 'Organizasyon adı'}<input id="f_name" value="${esc(v.name)}" placeholder="${isConcert ? 'Sanatçı adını girin' : 'Örn. Yılmaz düğün yemeği'}"></label>
       ${!isConcert ? `<label>Organizasyon Sahibi<input id="f_owner" value="${esc(e ? (e.organizer_name || e.created_by_name || '') : '')}" placeholder="Ad Soyad"></label>
       <label>Telefon Numarası<input id="f_phone" type="tel" value="${esc(e ? (e.organizer_phone || e.created_by_phone || e.phone || '') : '')}" placeholder="05XX XXX XX XX"></label>` : ''}
-      <label class="full">Tarih<input id="f_date" type="date" value="${v.event_date}"></label>
-      <label>Başlangıç saati<input id="f_start" type="time" value="${t5(v.start_time)}"></label>
-      <label>Bitiş saati<input id="f_end" type="time" value="${t5(v.end_time)}"></label>
+      <div class="date-time-row">
+        <label>Tarih<input id="f_date" type="date" value="${v.event_date}"></label>
+        <label>Başlangıç saati<input id="f_start" type="time" value="${t5(v.start_time)}"></label>
+        <label>Bitiş saati<input id="f_end" type="time" value="${t5(v.end_time)}"></label>
+      </div>
       <label class="full">${isConcert ? 'Alan' : 'Salon / Alan'}<select id="f_hall">${Object.keys(HALLS).map(h => `<option ${h===v.hall?'selected':''}>${esc(h)}</option>`).join('')}</select></label>
       <label>${isConcert ? 'Pax' : 'Kişi Sayısı'}<input id="f_pax" type="number" inputmode="numeric" min="0" value="${v.pax}"></label>
       ${!isConcert ? `<label>Durum<select id="f_status">${Object.keys(STATUS).map(s => `<option value="${s}" ${s===v.status?'selected':''}>${STATUS[s]}</option>`).join('')}</select></label>
